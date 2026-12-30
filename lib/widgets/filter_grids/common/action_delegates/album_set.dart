@@ -517,8 +517,6 @@ class AlbumChipSetActionDelegate(final Iterable<FilterGridItem<AlbumBaseFilter>>
       if (!await checkStoragePermissionForAlbums(context, {destinationAlbumParent})) return;
     }
 
-    if (!await checkUndatedItems(context, todoEntries)) return;
-
     source.pauseMonitoring();
     final opId = mediaEditService.newOpId;
     await showOpReport<MoveOpEvent>(

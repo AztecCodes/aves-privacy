@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:aves/model/entry/entry.dart';
-import 'package:aves/model/entry/extensions/catalog.dart';
 import 'package:aves/model/entry/extensions/metadata_edition.dart';
 import 'package:aves/model/entry/extensions/multipage.dart';
-import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/model/filters/covered/tag.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/filters/placeholder.dart';
@@ -12,7 +10,6 @@ import 'package:aves/model/metadata/date_modifier.dart';
 import 'package:aves/model/source/collection_lens.dart';
 import 'package:aves/ref/mime_types.dart';
 import 'package:aves/services/common/services.dart';
-import 'package:aves/widgets/collection/entry_set_action_delegate.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/dialogs/aves_confirmation_dialog.dart';
 import 'package:aves/widgets/dialogs/aves_dialog.dart';
@@ -142,36 +139,5 @@ mixin EntryEditorMixin {
     }
 
     return options;
-  }
-
-  Future<bool> checkUndatedItems(BuildContext context, Set<AvesEntry> entries) async {
-    // make sure entries are catalogued before we check whether they have a metadata date
-    await Future.forEach(entries.where((entry) => !entry.isCatalogued), (entry) async {
-      await entry.catalog(background: false, force: false, persistSourceFields: false);
-    });
-
-    final undatedItems = entries.where((entry) {
-      if (!entry.isCatalogued) return false;
-      return !entry.isDated;
-    }).toSet();
-
-    if (undatedItems.isNotEmpty) {
-      // save metadata date before file operation
-      final entriesToDate = undatedItems.where((entry) => entry.canEditDate).toSet();
-      if (entriesToDate.isNotEmpty) {
-        await EntrySetActionDelegate().editDate(
-          context,
-          entries: entriesToDate,
-          modifier: DateModifier.copyField(.fileModifiedDate),
-          showResult: false,
-        );
-        // recatalog so that the metadata dates are not ignored when best dates are evaluated
-        await Future.forEach(entriesToDate, (entry) async {
-          await entry.catalog(background: false, force: true, persistSourceFields: true);
-          await localMediaDb.updateCatalogMetadata(entry.id, entry.catalogMetadata);
-        });
-      }
-    }
-    return true;
   }
 }

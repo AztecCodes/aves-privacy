@@ -18,7 +18,6 @@ import 'package:aves/model/filters/container/set_and.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/grouping/common.dart';
 import 'package:aves/model/highlight.dart';
-import 'package:aves/model/metadata/date_modifier.dart';
 import 'package:aves/model/naming_pattern.dart';
 import 'package:aves/model/query.dart';
 import 'package:aves/model/selection.dart';
@@ -263,7 +262,7 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       case .flip:
         _flip(context);
       case .editDate:
-        editDate(context);
+        _editDate(context);
       case .editLocation:
         _editLocation(context);
       case .editTitleDescription:
@@ -524,16 +523,12 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
   Future<void> _edit(
     BuildContext context,
     Set<AvesEntry> todoEntries,
-    Future<Set<EntryDataType>> Function(AvesEntry entry) applyOp, {
-    bool shouldCheckUndatedItems = true,
-    bool showResult = true,
-  }) async {
+    Future<Set<EntryDataType>> Function(AvesEntry entry) applyOp,
+  ) async {
     final selectionDirs = todoEntries.map((entry) => entry.directory).nonNulls.toSet();
     final todoCount = todoEntries.length;
 
     if (!await checkStoragePermissionForAlbums(context, selectionDirs, entries: todoEntries)) return;
-
-    if (shouldCheckUndatedItems && !await checkUndatedItems(context, todoEntries)) return;
 
     Set<String> obsoleteCountryCodes = todoEntries.where((entry) => entry.hasAddress).map((entry) => entry.addressDetails?.countryCode).nonNulls.toSet();
     Set<String> obsoleteStateCodes = todoEntries.where((entry) => entry.hasAddress).map((entry) => entry.addressDetails?.stateCode).nonNulls.toSet();
@@ -581,16 +576,14 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
           source.invalidateTagFilterSummary(tags: obsoleteTags);
         }
 
-        if (showResult) {
-          final l10n = context.l10n;
-          final successCount = successOps.length;
-          if (successCount < todoCount) {
-            final count = todoCount - successCount;
-            showFeedback(context, FeedbackType.warn, l10n.collectionEditFailureFeedback(count));
-          } else {
-            final count = editedOps.length;
-            showFeedback(context, FeedbackType.info, l10n.collectionEditSuccessFeedback(count));
-          }
+        final l10n = context.l10n;
+        final successCount = successOps.length;
+        if (successCount < todoCount) {
+          final count = todoCount - successCount;
+          showFeedback(context, FeedbackType.warn, l10n.collectionEditFailureFeedback(count));
+        } else {
+          final count = editedOps.length;
+          showFeedback(context, FeedbackType.info, l10n.collectionEditSuccessFeedback(count));
         }
       },
     );
@@ -650,22 +643,15 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
     await _edit(context, entries, (entry) => entry.flip());
   }
 
-  Future<void> editDate(
-    BuildContext context, {
-    Set<AvesEntry>? entries,
-    DateModifier? modifier,
-    bool showResult = true,
-  }) async {
-    entries ??= await _getEditableTargetItems(context, canEdit: (entry) => entry.canEditDate);
+  Future<void> _editDate(BuildContext context) async {
+    final entries = await _getEditableTargetItems(context, canEdit: (entry) => entry.canEditDate);
     if (entries == null || entries.isEmpty) return;
 
-    if (modifier == null) {
-      final collection = context.read<CollectionLens>();
-      modifier = await selectDateModifier(context, entries, collection);
-    }
+    final collection = context.read<CollectionLens>();
+    final modifier = await selectDateModifier(context, entries, collection);
     if (modifier == null) return;
 
-    await _edit(context, entries, (entry) => entry.editDate(modifier!), shouldCheckUndatedItems: false, showResult: showResult);
+    await _edit(context, entries, (entry) => entry.editDate(modifier));
   }
 
   Future<void> _editLocation(BuildContext context) async {

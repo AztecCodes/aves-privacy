@@ -20,12 +20,9 @@ mixin SingleEntryEditorMixin on FeedbackMixin, PermissionAwareMixin, EntryEditor
   Future<void> edit(
     BuildContext context,
     AvesEntry targetEntry,
-    Future<Set<EntryDataType>> Function() applyOp, {
-    bool shouldCheckUndatedItems = true,
-  }) async {
+    Future<Set<EntryDataType>> Function() applyOp,
+  ) async {
     if (!await checkStoragePermission(context, {targetEntry})) return;
-
-    if (shouldCheckUndatedItems && !await checkUndatedItems(context, {targetEntry})) return;
 
     // check before applying, because it relies on provider
     // but the widget tree may be disposed if the user navigated away

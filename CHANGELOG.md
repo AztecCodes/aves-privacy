@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - dark theme by default
+- items without a metadata date are no longer dated before renaming, moving, copying, or editing
 - Settings: "Privacy" section renamed to "Privacy & Security"
 - selection action bar at the bottom
 - menu review
