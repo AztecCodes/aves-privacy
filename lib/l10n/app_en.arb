@@ -500,6 +500,7 @@
   "renameProcessorCounter": "Counter",
   "renameProcessorHash": "Hash",
   "renameProcessorName": "Name",
+  "renameProcessorRandom": "Random",
 
   "deleteSingleAlbumConfirmationDialogMessage": "{count, plural, =1{Delete this album and the item in it?} other{Delete this album and the {count} items in it?}}",
   "@deleteSingleAlbumConfirmationDialogMessage": {
@@ -558,6 +559,7 @@
   "removeEntryMetadataDialogTitle": "Metadata Removal",
   "removeEntryMetadataDialogAll": "All",
   "removeEntryMetadataDialogMore": "More",
+  "removeEntryMetadataDialogKeepDate": "Keep date taken",
 
   "removeEntryMetadataMotionPhotoXmpWarningDialogMessage": "XMP is required to play the video inside a motion photo.\n\nAre you sure you want to remove it?",
 

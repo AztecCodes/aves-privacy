@@ -195,10 +195,10 @@ class EntryInfoActionDelegate with FeedbackMixin, PermissionAwareMixin, EntryEdi
   }
 
   Future<void> _removeMetadata(BuildContext context, AvesEntry targetEntry) async {
-    final types = await selectMetadataToRemove(context, {targetEntry});
-    if (types == null) return;
+    final options = await selectMetadataToRemove(context, {targetEntry});
+    if (options == null) return;
 
-    await edit(context, targetEntry, () => targetEntry.removeMetadata(types));
+    await edit(context, targetEntry, () => targetEntry.removeMetadata(options.types, keepDate: options.keepDate));
   }
 
   Future<void> _exportMetadata(BuildContext context, AvesEntry targetEntry) async {

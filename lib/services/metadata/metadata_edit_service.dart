@@ -22,7 +22,7 @@ abstract class MetadataEditService {
 
   Future<Map<String, Object?>> removeTrailerVideo(AvesEntry entry, List<String> c2paActions);
 
-  Future<Map<String, Object?>> removeTypes(AvesEntry entry, List<String> c2paActions, Set<MetadataType> types);
+  Future<Map<String, Object?>> removeTypes(AvesEntry entry, List<String> c2paActions, Set<MetadataType> types, {required bool keepDate});
 }
 
 class PlatformMetadataEditService implements MetadataEditService {
@@ -113,12 +113,13 @@ class PlatformMetadataEditService implements MetadataEditService {
   }
 
   @override
-  Future<Map<String, Object?>> removeTypes(AvesEntry entry, List<String> c2paActions, Set<MetadataType> types) async {
+  Future<Map<String, Object?>> removeTypes(AvesEntry entry, List<String> c2paActions, Set<MetadataType> types, {required bool keepDate}) async {
     try {
       final result = await _platform.invokeMethod('removeTypes', <String, Object?>{
         'entry': entry.toPlatformEntryMap(),
         'c2paActions': c2paActions,
         'types': types.map((v) => v.toPlatform).toList(),
+        'keepDate': keepDate,
       });
       if (result is Map) return result.cast<String, Object?>();
     } on PlatformException catch (e, stack) {

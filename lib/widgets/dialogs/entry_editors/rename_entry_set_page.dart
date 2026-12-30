@@ -106,6 +106,10 @@ class _RenameEntrySetPageState extends State<RenameEntrySetPage> {
                             child: MenuRow(text: l10n.renameProcessorCounter, icon: const Icon(AIcons.counter)),
                           ),
                           PopupMenuItem(
+                            value: RandomNamingProcessor.key,
+                            child: MenuRow(text: l10n.renameProcessorRandom, icon: const Icon(AIcons.shuffle)),
+                          ),
+                          PopupMenuItem(
                             value: DateNamingProcessor.key,
                             child: MenuRow(text: l10n.viewerInfoLabelDate, icon: const Icon(AIcons.date)),
                           ),

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## <a id="unreleased"></a>[Unreleased]
 
+### Added
+
+- Collection: random field when renaming items in bulk
+- option to keep the date taken when removing metadata
+
 ### Changed
 
 - dark theme by default
@@ -15,6 +20,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- image rotation when removing Exif metadata
+- removing Exif metadata from TIFF left some fields (camera, artist, etc.)
 - scan/display of TIFF with broken metadata
 - description retrieval when item has XMP but no Exif
 - leaving viewer when items are from a vault getting locked

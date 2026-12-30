@@ -28,6 +28,7 @@ class _RemoveEntryMetadataDialogState extends State<RemoveEntryMetadataDialog> {
   late final List<MetadataType> _allOptions, _mainOptions, _moreOptions;
   final Set<MetadataType> _types = {};
   bool _showMore = false;
+  bool _keepDate = true;
   final ValueNotifier<bool> _isValidNotifier = ValueNotifier(false);
 
   @override
@@ -96,6 +97,12 @@ class _RemoveEntryMetadataDialogState extends State<RemoveEntryMetadataDialog> {
               ],
             ),
           ),
+        SwitchListTile(
+          value: _keepDate,
+          // the date is only affected when removing Exif
+          onChanged: _types.contains(MetadataType.exif) ? (v) => setState(() => _keepDate = v) : null,
+          title: Text(l10n.removeEntryMetadataDialogKeepDate),
+        ),
       ],
       actions: [
         const CancelButton(),
@@ -153,5 +160,5 @@ class _RemoveEntryMetadataDialogState extends State<RemoveEntryMetadataDialog> {
 
   void _validate() => _isValidNotifier.value = _types.isNotEmpty;
 
-  void _submit(BuildContext context) => Navigator.maybeOf(context)?.pop<Set<MetadataType>>(_types);
+  void _submit(BuildContext context) => Navigator.maybeOf(context)?.pop<({Set<MetadataType> types, bool keepDate})>((types: _types, keepDate: _keepDate));
 }

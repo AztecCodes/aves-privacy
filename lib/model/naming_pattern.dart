@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:aves/convert/convert.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/services/common/services.dart';
@@ -67,6 +69,8 @@ class NamingPattern {
           }
         case NameNamingProcessor.key:
           processors.add(const NameNamingProcessor());
+        case RandomNamingProcessor.key:
+          processors.add(RandomNamingProcessor());
         case WidthNamingProcessor.key:
           processors.add(WidthNamingProcessor());
         case HeightNamingProcessor.key:
@@ -233,6 +237,22 @@ class NameNamingProcessor extends NamingProcessor {
 
   @override
   String? process(AvesEntry entry, int index, Map<String, Object?> fieldValues) => entry.fileNameWithoutExtension;
+}
+
+@immutable
+class RandomNamingProcessor extends NamingProcessor {
+  static const key = 'random';
+  static const length = 16;
+
+  static final _random = Random.secure();
+
+  // keep generated names, so that the applied names match the previewed ones
+  final Map<int, String> _names = {};
+
+  @override
+  String? process(AvesEntry entry, int index, Map<String, Object?> fieldValues) {
+    return _names.putIfAbsent(index, () => List.generate(length, (_) => _random.nextInt(16).toRadixString(16)).join());
+  }
 }
 
 @immutable

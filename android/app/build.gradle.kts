@@ -118,6 +118,12 @@ android {
         }
     }
 
+    testOptions {
+        // `ExifInterface` uses Android logging
+        unitTests.isReturnDefaultValues = true
+        unitTests.all { it.useJUnitPlatform() }
+    }
+
     buildFeatures {
         buildConfig = true
         resValues = true
@@ -260,6 +266,7 @@ dependencies {
     implementation(project(":exifinterface"))
 
     testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 
     ksp(libs.glideKsp)
 

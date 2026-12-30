@@ -118,19 +118,19 @@ mixin EntryEditorMixin {
     return tags;
   }
 
-  Future<Set<MetadataType>?> selectMetadataToRemove(BuildContext context, Set<AvesEntry> entries) async {
+  Future<({Set<MetadataType> types, bool keepDate})?> selectMetadataToRemove(BuildContext context, Set<AvesEntry> entries) async {
     if (entries.isEmpty) return null;
 
-    final types = await showAvesDialog<Set<MetadataType>>(
+    final options = await showAvesDialog<({Set<MetadataType> types, bool keepDate})>(
       context: context,
       builder: (context) => RemoveEntryMetadataDialog(
         showJpegTypes: entries.any((entry) => entry.mimeType == MimeTypes.jpeg),
       ),
       routeSettings: const RouteSettings(name: RemoveEntryMetadataDialog.routeName),
     );
-    if (types == null || types.isEmpty) return null;
+    if (options == null || options.types.isEmpty) return null;
 
-    if (entries.any((entry) => entry.isMotionPhoto) && types.contains(MetadataType.xmp)) {
+    if (entries.any((entry) => entry.isMotionPhoto) && options.types.contains(MetadataType.xmp)) {
       final l10n = context.l10n;
       if (!await showConfirmationDialog(
         context: context,
@@ -141,7 +141,7 @@ mixin EntryEditorMixin {
       }
     }
 
-    return types;
+    return options;
   }
 
   Future<bool> checkUndatedItems(BuildContext context, Set<AvesEntry> entries) async {

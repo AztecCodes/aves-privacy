@@ -26,6 +26,7 @@ import deckers.thibault.aves.metadata.Metadata.TYPE_EXIF
 import deckers.thibault.aves.metadata.Metadata.TYPE_IPTC
 import deckers.thibault.aves.metadata.Metadata.TYPE_MP4
 import deckers.thibault.aves.metadata.Metadata.TYPE_XMP
+import deckers.thibault.aves.metadata.MetadataRemover
 import deckers.thibault.aves.metadata.Mp4ParserHelper
 import deckers.thibault.aves.metadata.Mp4ParserHelper.updateLocation
 import deckers.thibault.aves.metadata.Mp4ParserHelper.updateRotation
@@ -2121,6 +2122,7 @@ abstract class ImageProvider {
         sizeBytes: Long,
         c2paActions: List<String>,
         types: Set<String>,
+        keepDate: Boolean,
         callback: ImageOpCallback,
     ) {
         val mimeType = contentAddress.mimeType
@@ -2137,24 +2139,33 @@ abstract class ImageProvider {
 
         val trailerVideoSize = MultiPage.getTrailerVideoSize(context, contentAddress, originalFileSize) ?: 0
         val isTrailerVideoValid = trailerVideoSize > 0 && MultiPage.getTrailerVideoInfo(context, contentAddress, originalFileSize, trailerVideoSize) != null
-        val editableFile = StorageUtils.createTempFile(context).apply {
-            try {
-                outputStream().use { output ->
-                    // reopen input to read from start
-                    StorageUtils.openInputStream(context, uri)?.use { input ->
-                        PixyMetaHelper.removeMetadata(input, output, types)
-                    }
-                }
-            } catch (ex: Exception) {
-                Log.d(LOG_TAG, "failed to remove metadata", ex)
-                callback.onFailure(ex)
-                return
-            }
+        val editableFile = try {
+            MetadataRemover.remove(
+                mimeType = mimeType,
+                types = types,
+                keepDate = keepDate,
+                openInput = { StorageUtils.openInputStream(context, uri) ?: throw Exception("failed to open input stream from $contentAddress") },
+                createTempFile = { StorageUtils.createTempFile(context) },
+            )
+        } catch (ex: Exception) {
+            Log.d(LOG_TAG, "failed to remove metadata", ex)
+            callback.onFailure(ex)
+            return
         }
 
         if (getFileSize(editableFile.path) == 0L) {
             callback.onFailure(Exception("removing metadata yielded an empty file"))
             return
+        }
+
+        if (canEditExif(mimeType)) {
+            try {
+                // ensure file is decodable before overwriting the original
+                ensureDecodable(mimeType, editableFile)
+            } catch (ex: Exception) {
+                callback.onFailure(ex)
+                return
+            }
         }
 
         try {

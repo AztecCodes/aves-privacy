@@ -791,10 +791,10 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
     final entries = await _getEditableTargetItems(context, canEdit: (entry) => entry.isMetadataRemovalSupported);
     if (entries == null || entries.isEmpty) return;
 
-    final types = await selectMetadataToRemove(context, entries);
-    if (types == null || types.isEmpty) return;
+    final options = await selectMetadataToRemove(context, entries);
+    if (options == null) return;
 
-    await _edit(context, entries, (entry) => entry.removeMetadata(types));
+    await _edit(context, entries, (entry) => entry.removeMetadata(options.types, keepDate: options.keepDate));
   }
 
   Future<void> _goToMap(BuildContext context) async {

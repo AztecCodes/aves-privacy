@@ -215,7 +215,8 @@ class MetadataEditHandler(private val context: Context) : MethodCallHandler {
         val entryMap = call.argument<FieldMap>("entry")
         val c2paActions = call.argument<List<String>>("c2paActions")
         val types = call.argument<List<String>>("types")
-        if (entryMap == null || c2paActions == null || types == null) {
+        val keepDate = call.argument<Boolean>("keepDate")
+        if (entryMap == null || c2paActions == null || types == null || keepDate == null) {
             result.error("removeTypes-args", "missing arguments", null)
             return
         }
@@ -244,6 +245,7 @@ class MetadataEditHandler(private val context: Context) : MethodCallHandler {
             sizeBytes = sizeBytes,
             c2paActions = c2paActions,
             types = types.toSet(),
+            keepDate = keepDate,
             callback = callback,
         )
     }

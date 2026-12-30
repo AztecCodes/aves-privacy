@@ -331,7 +331,7 @@ extension ExtraAvesEntryMetadataEdition on AvesEntry {
     return dataTypes;
   }
 
-  Future<Set<EntryDataType>> removeMetadata(Set<MetadataType> types) async {
+  Future<Set<EntryDataType>> removeMetadata(Set<MetadataType> types, {required bool keepDate}) async {
     final c2paActions = <String>[];
     if (!types.contains(MetadataType.c2pa)) {
       c2paActions.addAll(await _toEntryC2paActions([C2paActions.editedMetadata, AvesC2paActions.redaction]));
@@ -339,7 +339,7 @@ extension ExtraAvesEntryMetadataEdition on AvesEntry {
 
     final dataTypes = <EntryDataType>{};
 
-    final newFields = await metadataEditService.removeTypes(this, c2paActions, types);
+    final newFields = await metadataEditService.removeTypes(this, c2paActions, types, keepDate: keepDate);
     if (newFields.isNotEmpty) {
       dataTypes.addAll({
         EntryDataType.basic,

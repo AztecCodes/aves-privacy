@@ -3,6 +3,8 @@ import 'package:aves/model/naming_pattern.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:test/test.dart';
 
+import '../fake/media_store_service.dart';
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting();
@@ -45,6 +47,23 @@ void main() {
         const NameNamingProcessor(),
       ],
     );
+  });
+
+  test('random name', () async {
+    NamingPattern from(String userPattern) => NamingPattern.from(
+      userPattern: userPattern,
+      entryCount: 2,
+      localeBcp47: IntlUtils.rootLocaleName,
+    );
+    final processor = from(NamingPattern.defaultPatternFor(RandomNamingProcessor.key)).processors.single;
+    final entry = FakeMediaStoreService.newImage('album', 'name');
+    final name = processor.process(entry, 0, {});
+    expect(name, matches(RegExp(r'^[0-9a-f]{16}$')));
+    // stable for a given item, so that the preview matches the result
+    expect(processor.process(entry, 0, {}), name);
+    // different for other items and other operations
+    expect(processor.process(entry, 1, {}), isNot(name));
+    expect(from('<random>').processors.single.process(entry, 0, {}), isNot(name));
   });
 
   test('insertion offset', () {
