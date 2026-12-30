@@ -5,10 +5,13 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import androidx.exifinterface.media.ExifInterfaceFork as ExifInterface
 
@@ -18,7 +21,7 @@ class MetadataRemoverTest {
     @TempDir
     lateinit var dir: File
 
-    private val allTypes = setOf(Metadata.TYPE_EXIF, Metadata.TYPE_IPTC, Metadata.TYPE_PHOTOSHOP_IRB, Metadata.TYPE_XMP)
+    private val allTypes = setOf(Metadata.TYPE_COMMENT, Metadata.TYPE_EXIF, Metadata.TYPE_IPTC, Metadata.TYPE_PHOTOSHOP_IRB, Metadata.TYPE_XMP)
 
     private fun sample(name: String) = javaClass.getResourceAsStream("/metadata/$name")!!.use { it.readBytes() }
 
@@ -59,9 +62,10 @@ class MetadataRemoverTest {
         assertClean(remove(sample("tagged.tif"), MimeTypes.TIFF, keepDate = false), date = null)
     }
 
+    private fun box(type: String, content: ByteArray) = ByteBuffer.allocate(8 + content.size).putInt(8 + content.size).put(type.toByteArray()).put(content).array()
+
     // MP4 with "Secret" metadata, a creation date, and media data looking like metadata
     private fun video(): ByteArray {
-        fun box(type: String, content: ByteArray) = ByteBuffer.allocate(8 + content.size).putInt(8 + content.size).put(type.toByteArray()).put(content).array()
         val mvhd = box("mvhd", ByteArray(4) + ByteArray(8) { 0x7E } + ByteArray(88) { 1 })
         val udta = box("udta", "SecretPlace".toByteArray())
         val trak = box("trak", box("tkhd", ByteArray(84)) + box("meta", "SecretKey".toByteArray()))
@@ -121,5 +125,113 @@ class MetadataRemoverTest {
         val content = edited.readText(Charsets.ISO_8859_1)
         assertFalse(content.contains("SecretCreator"))
         assertTrue(content.contains("SecretMake"))
+    }
+
+    private fun String.count(other: String) = windowed(other.length).count { it == other }
+
+    // `ExifInterface` relies on the platform for HEIC and AVIF, which is not available here
+    private fun assertKept(file: File, date: Boolean) {
+        val content = file.readText(Charsets.ISO_8859_1)
+        assertFalse(content.contains("Secret"))
+        assertEquals(if (date) 1 else 0, content.count("2024:05:06 07:08:09"))
+        assertFalse(content.contains("+02:00"))
+    }
+
+    @Test
+    fun png() {
+        assertClean(remove(sample("tagged.png"), MimeTypes.PNG, keepDate = true), date = "2024:05:06 07:08:09")
+        assertClean(remove(sample("tagged.png") + "SecretTrailer".toByteArray(), MimeTypes.PNG, keepDate = false), date = null)
+    }
+
+    @Test
+    fun webp() {
+        assertClean(remove(sample("tagged.webp"), MimeTypes.WEBP, keepDate = true), date = "2024:05:06 07:08:09")
+        assertClean(remove(sample("tagged.webp") + "SecretTrailer".toByteArray(), MimeTypes.WEBP, keepDate = false), date = null)
+    }
+
+    @Test
+    fun heicAndAvif() {
+        listOf("tagged.heic" to MimeTypes.HEIC, "tagged.avif" to "image/avif").forEach { [name, mimeType] ->
+            val dated = remove(sample(name), mimeType, keepDate = true)
+            assertKept(dated, date = true)
+            // the platform expects this identifier
+            assertTrue(dated.readText(Charsets.ISO_8859_1).contains("\u0000\u0000\u0000\u0006Exif\u0000\u0000MM"))
+            // can be cleaned again
+            assertArrayEquals(dated.readBytes(), remove(dated.readBytes(), mimeType, keepDate = true).readBytes())
+            val edited = remove(sample(name), mimeType, keepDate = false)
+            assertKept(edited, date = false)
+            assertEquals(sample(name).size.toLong(), edited.length())
+        }
+    }
+
+    @Test
+    fun heicMotionPhoto() {
+        val image = sample("tagged.heic")
+        val motionPhoto = image + box("mpvd", video()) + box("sefd", "SecretMakerData".toByteArray())
+        // the video is removed with XMP
+        val still = remove(motionPhoto, MimeTypes.HEIC, keepDate = true)
+        assertKept(still, date = true)
+        assertEquals(image.size.toLong(), still.length())
+        // otherwise it is only cleaned
+        val edited = remove(motionPhoto, MimeTypes.HEIC, types = setOf(Metadata.TYPE_EXIF), keepDate = true).readText(Charsets.ISO_8859_1)
+        assertEquals(motionPhoto.size, edited.length)
+        assertTrue(edited.contains("udta-media"))
+        assertFalse(edited.contains("SecretPlace"))
+    }
+
+    // the track with positions has its samples interleaved with other media data
+    private fun videoWithPositions(): ByteArray {
+        fun ints(vararg values: Int) = ByteBuffer.allocate(4 * values.size).apply { values.forEach { putInt(it) } }.array()
+        fun moov(offset: Int): ByteArray {
+            val stbl = box(
+                "stbl",
+                // 3 samples, by chunks of 2 samples at most
+                box("stsz", ints(0, 0, 3, 7, 8, 9)) + box("stsc", ints(0, 1, 1, 2, 1)) + box("stco", ints(0, 2, offset, offset + 20)),
+            )
+            val hdlr = box("hdlr", ints(0, 0) + "meta".toByteArray() + ByteArray(12) + "SecretName".toByteArray())
+            val mvhd = box("mvhd", ints(0, 0x7E7E7E7E, 0x7D7D7D7D) + ByteArray(88))
+            return box("moov", mvhd + box("trak", box("mdia", hdlr + box("minf", stbl))))
+        }
+
+        val ftyp = box("ftyp", "isom0000".toByteArray())
+        val offset = ftyp.size + moov(0).size + 8
+        return ftyp + moov(offset) + box("mdat", "Secret1Secret22VIDEOSecret333VIDEO".toByteArray())
+    }
+
+    private fun cleanVideo(bytes: ByteArray, keepDate: Boolean, types: Set<String> = allTypes): String {
+        val file = File(dir, "video.mp4").apply { writeBytes(bytes) }
+        RandomAccessFile(file, "rw").use { IsoBmffCleaner(it.channel, 0, it.length(), types, keepDate).cleanVideo(it.channel, isWholeFile = true) }
+        return file.readText(Charsets.ISO_8859_1)
+    }
+
+    @Test
+    fun video_positionTrackIsRemoved() {
+        val source = videoWithPositions()
+        val edited = cleanVideo(source, keepDate = true)
+        assertEquals(source.size, edited.length)
+        assertFalse(edited.contains("Secret"))
+        assertTrue(edited.endsWith("\u0000".repeat(15) + "VIDEO" + "\u0000".repeat(9) + "VIDEO"))
+        // creation date, but not modification date
+        assertTrue(edited.contains("~~~~"))
+        assertFalse(edited.contains("}}}}"))
+        assertFalse(cleanVideo(source, keepDate = false).contains("~~~~"))
+    }
+
+    @Test
+    fun video_typesAreSeparate() {
+        val source = box("ftyp", "isom0000".toByteArray()) + box("moov", box("udta", box("XMP_", "SecretXmp".toByteArray()) + box("name", "SecretName".toByteArray())))
+        val withoutExif = cleanVideo(source, keepDate = true, types = setOf(Metadata.TYPE_EXIF))
+        assertTrue(withoutExif.contains("SecretXmp"))
+        assertFalse(withoutExif.contains("SecretName"))
+        val withoutXmp = cleanVideo(source, keepDate = true, types = setOf(Metadata.TYPE_XMP))
+        assertFalse(withoutXmp.contains("SecretXmp"))
+        assertTrue(withoutXmp.contains("SecretName"))
+    }
+
+    @Test
+    fun video_unexpectedDataIsLeftUntouched() {
+        val source = video() + "SecretUnknown".toByteArray()
+        assertThrows(IOException::class.java) { cleanVideo(source, keepDate = true) }
+        assertArrayEquals(source, File(dir, "video.mp4").readBytes())
     }
 }

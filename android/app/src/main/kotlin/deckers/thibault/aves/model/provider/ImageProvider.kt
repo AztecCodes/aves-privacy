@@ -21,6 +21,7 @@ import deckers.thibault.aves.glide.AvesAppGlideModule
 import deckers.thibault.aves.metadata.ExifInterfaceHelper
 import deckers.thibault.aves.metadata.ExifInterfaceHelper.getSafeDateMillis
 import deckers.thibault.aves.metadata.MediaMetadataRetrieverHelper.getSafeInt
+import deckers.thibault.aves.metadata.IsoBmffCleaner
 import deckers.thibault.aves.metadata.Metadata
 import deckers.thibault.aves.metadata.Metadata.TYPE_EXIF
 import deckers.thibault.aves.metadata.Metadata.TYPE_IPTC
@@ -84,6 +85,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -2133,6 +2135,31 @@ abstract class ImageProvider {
             return
         }
 
+        if (isVideo(mimeType)) {
+            try {
+                // edit in place, as videos may be too large to be copied
+                val pfd = StorageUtils.openOutputFileDescriptor(
+                    context = context,
+                    contentAddress = contentAddress,
+                    mode = "rw",
+                ) ?: throw FileDescriptorException("failed to open output file descriptor for $contentAddress")
+                pfd.use {
+                    val input = FileInputStream(it.fileDescriptor).channel
+                    val output = FileOutputStream(it.fileDescriptor).channel
+                    IsoBmffCleaner(input, 0, input.size(), types, keepDate).cleanVideo(output, isWholeFile = true)
+                    output.force(true)
+                }
+            } catch (ex: Exception) {
+                Log.d(LOG_TAG, "failed to remove metadata", ex)
+                callback.onFailure(ex)
+                return
+            }
+
+            addC2paManifest(context, contentAddress, c2paActions)
+            scanPostMetadataEdit(context, contentAddress, HashMap(), callback)
+            return
+        }
+
         // prefer provided `sizeBytes` over file attribute, because the file size
         // may be temporary incorrect and not match results from `MediaScannerConnection`
         val originalFileSize = sizeBytes
@@ -2158,7 +2185,8 @@ abstract class ImageProvider {
             return
         }
 
-        if (canEditExif(mimeType)) {
+        // TIFF is not decoded by the platform
+        if (mimeType != MimeTypes.TIFF) {
             try {
                 // ensure file is decodable before overwriting the original
                 ensureDecodable(mimeType, editableFile)

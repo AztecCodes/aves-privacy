@@ -142,7 +142,8 @@ object MimeTypes {
     fun canRemoveMetadata(mimeType: String) = when (mimeType) {
         // as of latest PixyMeta
         JPEG, TIFF -> true
-        else -> false
+        PNG, WEBP, MP4 -> true
+        else -> isIsoBMFFImage(mimeType)
     }
 
     // Glide automatically applies EXIF orientation when decoding images of known formats,

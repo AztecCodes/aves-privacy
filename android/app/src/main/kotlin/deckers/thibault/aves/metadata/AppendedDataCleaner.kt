@@ -19,10 +19,6 @@ object AppendedDataCleaner {
     // parameters required to render the HDR gain map
     private const val GAIN_MAP_XMP = "hdr-gain-map"
 
-    private val MP4_CONTAINERS = setOf("moov", "trak", "mdia")
-    private val MP4_METADATA = setOf("meta", "udta", "uuid")
-    private val MP4_DATED_HEADERS = setOf("mvhd", "tkhd", "mdhd")
-
     // shortcut: maker data around a kept video (e.g. Samsung trailer) is not cleaned, parse it when removing Exif but not XMP matters there
     fun clean(file: File, types: Set<String>) {
         RandomAccessFile(file, "rw").use { raf ->
@@ -44,7 +40,10 @@ object AppendedDataCleaner {
                     // XMP describes what follows, which is useless but still readable without it
                     break
                 } else if (types.contains(TYPE_EXIF) && i + 8 <= size && buffer.ascii(i + 4, 4) == "ftyp") {
-                    i = cleanMp4(buffer, i, size)
+                    // the date of the image is enough
+                    val end = IsoBmffCleaner(channel, i.toLong(), size.toLong(), types, keepDate = false).cleanVideo(channel, isWholeFile = false).toInt()
+                    // always move forward
+                    i = maxOf(end, i + 1)
                 } else {
                     i++
                 }
@@ -93,47 +92,6 @@ object AppendedDataCleaner {
             0xFE -> types.contains(TYPE_COMMENT)
             else -> false
         }
-    }
-
-    // returns the offset following the last valid box
-    private fun cleanMp4(buffer: ByteBuffer, start: Int, end: Int): Int {
-        var i = start
-        while (i + 8 <= end) {
-            val type = buffer.ascii(i + 4, 4)
-            if (!type.all { it.isLetterOrDigit() || it == ' ' }) break
-            var header = 8
-            val boxSize = when (val size32 = buffer.getInt(i).toLong() and 0xFFFFFFFFL) {
-                0L -> (end - i).toLong()
-                1L -> {
-                    header = 16
-                    if (i + header > end) break
-                    buffer.getLong(i + 8)
-                }
-
-                else -> size32
-            }
-            if (boxSize < header || boxSize > end - i) break
-
-            val boxEnd = i + boxSize.toInt()
-            val content = i + header
-            when (type) {
-                in MP4_CONTAINERS -> cleanMp4(buffer, content, boxEnd)
-                in MP4_METADATA -> {
-                    "free".forEachIndexed { index, c -> buffer.put(i + 4 + index, c.code.toByte()) }
-                    buffer.zero(content, boxEnd)
-                }
-
-                in MP4_DATED_HEADERS -> {
-                    // creation and modification dates, in UTC, following version and flags
-                    val dates = content + 4
-                    val length = if (content < boxEnd && buffer.u8(content) == 1) 16 else 8
-                    if (dates + length <= boxEnd) buffer.zero(dates, dates + length)
-                }
-            }
-            i = boxEnd
-        }
-        // always move forward
-        return maxOf(i, start + 1)
     }
 
     private fun ByteBuffer.u8(index: Int) = get(index).toInt() and 0xFF

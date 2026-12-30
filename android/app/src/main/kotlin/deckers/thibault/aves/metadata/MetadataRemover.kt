@@ -10,6 +10,7 @@ import pixy.meta.io.FileCacheRandomAccessOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import androidx.exifinterface.media.ExifInterfaceFork as ExifInterface
 
 object MetadataRemover {
@@ -41,9 +42,6 @@ object MetadataRemover {
     )
 
     // Writes the cleaned image to a new file, leaving the source untouched.
-    // Orientation is always kept, otherwise the image would be displayed rotated.
-    // The kept date has no time zone, as it hints at the location.
-    // shortcut: the date is only read from Exif, read XMP too when items dated by XMP alone matter
     fun remove(
         mimeType: String,
         types: Set<String>,
@@ -52,13 +50,20 @@ object MetadataRemover {
         createTempFile: () -> File,
     ): File {
         val output = createTempFile()
-        removeFromMain(mimeType, types, keepDate, openInput, createTempFile, output)
-        // an empty file means that the removal failed
-        if (mimeType == MimeTypes.JPEG && output.length() > 0) AppendedDataCleaner.clean(output, types)
+        when {
+            mimeType == MimeTypes.PNG -> openInput().buffered().use { input -> output.outputStream().buffered().use { ChunkCleaner.cleanPng(input, it, types, keepDate) } }
+            mimeType == MimeTypes.WEBP -> openInput().buffered().use { input -> ChunkCleaner.cleanWebp(input, output, types, keepDate) }
+            MimeTypes.isIsoBMFFImage(mimeType) -> {
+                openInput().use { input -> output.outputStream().use { input.copyTo(it) } }
+                RandomAccessFile(output, "rw").use { IsoBmffCleaner(it.channel, 0, it.length(), types, keepDate).cleanImage(it.channel) }
+            }
+
+            else -> removeWithPixyMeta(mimeType, types, keepDate, openInput, createTempFile, output)
+        }
         return output
     }
 
-    private fun removeFromMain(
+    private fun removeWithPixyMeta(
         mimeType: String,
         types: Set<String>,
         keepDate: Boolean,
@@ -66,43 +71,30 @@ object MetadataRemover {
         createTempFile: () -> File,
         output: File,
     ) {
-        if (!types.contains(TYPE_EXIF)) {
-            openInput().use { input -> output.outputStream().use { PixyMetaHelper.removeMetadata(input, it, types) } }
-            return
-        }
-
-        val exif = openInput().use { ExifInterface(it) }
-        val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
-        val date = if (keepDate) {
-            listOf(
-                ExifInterface.TAG_DATETIME_ORIGINAL,
-                ExifInterface.TAG_DATETIME_DIGITIZED,
-                ExifInterface.TAG_DATETIME,
-            ).firstNotNullOfOrNull { tag ->
-                // ignore blank or zero dates
-                exif.getAttribute(tag)?.takeIf { date -> date.any { it in '1'..'9' } }
-            }
-        } else null
-
-        if (mimeType == MimeTypes.TIFF) {
+        val kept = if (types.contains(TYPE_EXIF)) MinimalExif(openInput().use { ExifInterface(it) }, keepDate) else null
+        if (kept != null && mimeType == MimeTypes.TIFF) {
             val stripped = createTempFile()
             try {
-                openInput().use { input -> stripped.outputStream().use { removeTiffExifFields(input, it, date) } }
+                openInput().use { input -> stripped.outputStream().use { removeTiffExifFields(input, it, kept.date) } }
                 stripped.inputStream().use { input -> output.outputStream().use { PixyMetaHelper.removeMetadata(input, it, types) } }
             } finally {
                 stripped.delete()
             }
-        } else {
-            openInput().use { input -> output.outputStream().use { PixyMetaHelper.removeMetadata(input, it, types) } }
-            val isRotated = orientation != ExifInterface.ORIENTATION_UNDEFINED && orientation != ExifInterface.ORIENTATION_NORMAL
-            if (output.length() > 0 && (date != null || isRotated)) {
-                ExifInterface(output).apply {
-                    if (date != null) setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, date)
-                    if (isRotated) setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
-                    saveAttributes()
-                }
+            return
+        }
+
+        openInput().use { input -> output.outputStream().use { PixyMetaHelper.removeMetadata(input, it, types) } }
+        // an empty file means that the removal failed
+        if (mimeType != MimeTypes.JPEG || output.length() == 0L) return
+
+        if (kept?.date != null || kept?.orientation != null) {
+            ExifInterface(output).apply {
+                kept.date?.let { setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, it) }
+                kept.orientation?.let { setAttribute(ExifInterface.TAG_ORIENTATION, it.toString()) }
+                saveAttributes()
             }
         }
+        AppendedDataCleaner.clean(output, types)
     }
 
     private fun removeTiffExifFields(input: InputStream, output: OutputStream, date: String?) {
