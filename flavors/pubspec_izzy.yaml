@@ -13,7 +13,7 @@ version: 1.15.14+188
 environment:
   # this project bundles Flutter SDK via `flutter_wrapper`
   # cf https://github.com/passsy/flutter_wrapper
-  flutter: 3.50.2
+  flutter: 3.50.3
   sdk: ">=3.14.2 <4.0.0"
 
 platforms:
@@ -156,6 +156,7 @@ dependencies:
   synchronized:
   url_launcher:
   # `vector_map_tiles` v10.0.0-beta API is unclear to provide sprites
+  # TODO TLAD migrate to `flutter_mapigrade`
   vector_map_tiles: ^9.0.0-beta
   vector_math:
   vector_tile_renderer:
