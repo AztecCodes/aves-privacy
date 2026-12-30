@@ -90,6 +90,7 @@ object MetadataRemover {
         if (kept?.date != null || kept?.orientation != null) {
             ExifInterface(output).apply {
                 kept.date?.let { setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, it) }
+                kept.timeZone?.let { setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, it) }
                 kept.orientation?.let { setAttribute(ExifInterface.TAG_ORIENTATION, it.toString()) }
                 saveAttributes()
             }
@@ -108,6 +109,7 @@ object MetadataRemover {
                     ifd.removeChild(tag)
                 }
             }
+            // no time zone, as the Media Store ignores the date of TIFF anyway
             if (date != null) image.addField(ASCIIField(TiffTag.DATETIME.value, date))
             image.write(imageOutput)
         } finally {

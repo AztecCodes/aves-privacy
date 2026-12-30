@@ -33,11 +33,11 @@ class MetadataRemoverTest {
         createTempFile = { File.createTempFile("aves", null, dir) },
     )
 
-    private fun assertClean(file: File, date: String?) {
+    private fun assertClean(file: File, date: String?, timeZone: String? = date?.let { "+02:00" }) {
         assertFalse(file.readText(Charsets.ISO_8859_1).contains("Secret"))
         val exif = ExifInterface(file.inputStream())
         assertNull(exif.latLong)
-        assertNull(exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+        assertEquals(timeZone, exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
         assertEquals(ExifInterface.ORIENTATION_ROTATE_90, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
         assertEquals(date, exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: exif.getAttribute(ExifInterface.TAG_DATETIME))
     }
@@ -58,7 +58,7 @@ class MetadataRemoverTest {
 
     @Test
     fun tiff() {
-        assertClean(remove(sample("tagged.tif"), MimeTypes.TIFF, keepDate = true), date = "2024:05:06 07:08:09")
+        assertClean(remove(sample("tagged.tif"), MimeTypes.TIFF, keepDate = true), date = "2024:05:06 07:08:09", timeZone = null)
         assertClean(remove(sample("tagged.tif"), MimeTypes.TIFF, keepDate = false), date = null)
     }
 
@@ -70,6 +70,14 @@ class MetadataRemoverTest {
         val udta = box("udta", "SecretPlace".toByteArray())
         val trak = box("trak", box("tkhd", ByteArray(84)) + box("meta", "SecretKey".toByteArray()))
         return box("ftyp", "isom0000".toByteArray()) + box("moov", mvhd + trak + udta) + box("mdat", "udta-media".toByteArray())
+    }
+
+    @Test
+    fun invalidTimeZoneIsRemoved() {
+        listOf("tagged.jpg" to MimeTypes.JPEG, "tagged.png" to MimeTypes.PNG).forEach { [name, mimeType] ->
+            val sample = sample(name).toString(Charsets.ISO_8859_1).replace("+02:00", "Secret").toByteArray(Charsets.ISO_8859_1)
+            assertClean(remove(sample, mimeType, keepDate = true), date = "2024:05:06 07:08:09", timeZone = null)
+        }
     }
 
     @Test
@@ -134,7 +142,7 @@ class MetadataRemoverTest {
         val content = file.readText(Charsets.ISO_8859_1)
         assertFalse(content.contains("Secret"))
         assertEquals(if (date) 1 else 0, content.count("2024:05:06 07:08:09"))
-        assertFalse(content.contains("+02:00"))
+        assertEquals(if (date) 1 else 0, content.count("+02:00"))
     }
 
     @Test

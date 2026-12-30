@@ -9,39 +9,51 @@ class MinimalExif(exif: ExifInterface, keepDate: Boolean) {
     val orientation: Int? = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
         .takeIf { it != ExifInterface.ORIENTATION_UNDEFINED && it != ExifInterface.ORIENTATION_NORMAL }
 
-    // The date has no time zone, as it hints at the location.
     // shortcut: the date is only read from Exif, read XMP too when items dated by XMP alone matter
-    val date: String? = if (keepDate) {
+    private val dateTags = if (keepDate) {
         listOf(
-            ExifInterface.TAG_DATETIME_ORIGINAL,
-            ExifInterface.TAG_DATETIME_DIGITIZED,
-            ExifInterface.TAG_DATETIME,
-        ).firstNotNullOfOrNull { tag ->
+            ExifInterface.TAG_DATETIME_ORIGINAL to ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+            ExifInterface.TAG_DATETIME_DIGITIZED to ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+            ExifInterface.TAG_DATETIME to ExifInterface.TAG_OFFSET_TIME,
+        ).firstOrNull { [dateTag, _] ->
             // ignore blank or zero dates
-            exif.getAttribute(tag)?.takeIf { date -> date.any { it in '1'..'9' } }
+            exif.getAttribute(dateTag)?.any { it in '1'..'9' } == true
         }
     } else null
 
-    private fun toTiff(): ByteArray? {
-        val dateBytes = date?.let { it.toByteArray(Charsets.US_ASCII) + 0 }
-        if (orientation == null && dateBytes == null) return null
+    val date: String? = dateTags?.let { exif.getAttribute(it.first) }
 
-        val ifd0Count = listOfNotNull(orientation, dateBytes).size
+    // Without time zone, the Media Store ignores the date when the file is modified more than a day later.
+    val timeZone: String? = dateTags?.let { exif.getAttribute(it.second) }?.takeIf { TIME_ZONE_PATTERN.matches(it) }
+
+    private fun toTiff(): ByteArray? {
+        // original date and its time zone
+        val exifFields = listOfNotNull(date?.let { 0x9003 to it }, timeZone?.let { 0x9011 to it })
+            .map { [tag, value] -> tag to value.toByteArray(Charsets.US_ASCII) + 0 }
+        val hasExifIfd = exifFields.isNotEmpty()
+        if (orientation == null && !hasExifIfd) return null
+
+        val ifd0Count = (if (orientation != null) 1 else 0) + (if (hasExifIfd) 1 else 0)
         val ifd0End = 8 + 2 + 12 * ifd0Count + 4
-        val exifIfdEnd = ifd0End + 2 + 12 + 4
-        return ByteBuffer.allocate(if (dateBytes != null) exifIfdEnd + dateBytes.size else ifd0End).apply {
+        val exifIfdEnd = ifd0End + 2 + 12 * exifFields.size + 4
+        return ByteBuffer.allocate(if (hasExifIfd) exifIfdEnd + exifFields.sumOf { it.second.size } else ifd0End).apply {
             put("MM\u0000*".toByteArray()).putInt(8)
             putShort(ifd0Count.toShort())
             // orientation, as a single `SHORT`
             if (orientation != null) putShort(0x0112).putShort(3).putInt(1).putShort(orientation.toShort()).putShort(0)
-            if (dateBytes != null) {
+            if (hasExifIfd) {
                 // offset to Exif IFD, as a single `LONG`
                 putShort(0x8769.toShort()).putShort(4).putInt(1).putInt(ifd0End)
                 putInt(0)
-                // original date, as `ASCII`
-                putShort(1).putShort(0x9003.toShort()).putShort(2).putInt(dateBytes.size).putInt(exifIfdEnd)
+                // `ASCII` fields
+                putShort(exifFields.size.toShort())
+                var valueOffset = exifIfdEnd
+                exifFields.forEach { [tag, value] ->
+                    putShort(tag.toShort()).putShort(2).putInt(value.size).putInt(valueOffset)
+                    valueOffset += value.size
+                }
                 putInt(0)
-                put(dateBytes)
+                exifFields.forEach { put(it.second) }
             } else {
                 putInt(0)
             }
@@ -50,6 +62,9 @@ class MinimalExif(exif: ExifInterface, keepDate: Boolean) {
 
     companion object {
         private val EXIF_ID = "Exif\u0000\u0000".toByteArray()
+
+        // ignore anything else than a time zone
+        private val TIME_ZONE_PATTERN = Regex("[+-]\\d{2}:\\d{2}")
 
         // returns `null` when there is nothing to keep
         fun fromTiff(tiff: ByteArray, keepDate: Boolean): ByteArray? {
