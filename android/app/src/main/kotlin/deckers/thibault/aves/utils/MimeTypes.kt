@@ -172,7 +172,9 @@ object MimeTypes {
     fun extensionFor(mimeType: String, defaultExtension: String?): String = when (mimeType) {
         AVI, AVI_VND -> ".avi"
         DNG, DNG_ADOBE -> ".dng"
-        HEIC, HEIC_SEQUENCE, HEIF -> ".heif"
+        HEIC -> ".heic"
+        HEIC_SEQUENCE -> ".heics"
+        HEIF -> ".heif"
         MP2T, MP2TS -> ".m2ts"
         PSD_VND, PSD_X -> ".psd"
         else -> {

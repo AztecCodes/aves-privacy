@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - image rotation when removing Exif metadata
+- double file extension when renaming HEIC images
 - removing Exif metadata from TIFF left some fields (camera, artist, etc.)
 - scan/display of TIFF with broken metadata
 - description retrieval when item has XMP but no Exif
