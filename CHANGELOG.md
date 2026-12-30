@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Collection: random field when renaming items in bulk
 - option to keep the date taken when removing metadata
+- metadata removal applies to images and videos appended to JPEG (HDR gain map, motion photo)
 
 ### Changed
 

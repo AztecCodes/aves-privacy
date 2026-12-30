@@ -134,7 +134,7 @@ mixin EntryEditorMixin {
       final l10n = context.l10n;
       if (!await showConfirmationDialog(
         context: context,
-        message: l10n.removeEntryMetadataMotionPhotoXmpWarningDialogMessage,
+        message: l10n.removeEntryMetadataMotionPhotoVideoWarningDialogMessage,
         ok: l10n.applyButtonLabel,
       )) {
         return null;

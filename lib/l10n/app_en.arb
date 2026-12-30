@@ -561,7 +561,7 @@
   "removeEntryMetadataDialogMore": "More",
   "removeEntryMetadataDialogKeepDate": "Keep date taken",
 
-  "removeEntryMetadataMotionPhotoXmpWarningDialogMessage": "XMP is required to play the video inside a motion photo.\n\nAre you sure you want to remove it?",
+  "removeEntryMetadataMotionPhotoVideoWarningDialogMessage": "XMP is required to play the video inside a motion photo. Removing it also permanently deletes the video.\n\nAre you sure you want to remove it?",
 
   "videoSpeedDialogLabel": "Playback speed",
 

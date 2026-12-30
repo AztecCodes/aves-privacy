@@ -212,7 +212,7 @@
     "removeEntryMetadataDialogTitle": "Entfernung von Metadaten",
     "removeEntryMetadataDialogMore": "Mehr",
     "removeEntryMetadataDialogKeepDate": "Aufnahmedatum behalten",
-    "removeEntryMetadataMotionPhotoXmpWarningDialogMessage": "XMP ist erforderlich, um das Video innerhalb eines bewegten Bildes abzuspielen.\n\nSicher, dass es entfernt werden soll?",
+    "removeEntryMetadataMotionPhotoVideoWarningDialogMessage": "XMP ist erforderlich, um das Video innerhalb eines bewegten Bildes abzuspielen. Beim Entfernen wird auch das Video endgültig gelöscht.\n\nSicher, dass es entfernt werden soll?",
     "genericDangerWarningDialogMessage": "Sicher?",
     "videoSpeedDialogLabel": "Wiedergabegeschwindigkeit",
     "videoStreamSelectionDialogVideo": "Video",

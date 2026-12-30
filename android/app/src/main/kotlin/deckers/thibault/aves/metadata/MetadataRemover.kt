@@ -43,7 +43,6 @@ object MetadataRemover {
     // Writes the cleaned image to a new file, leaving the source untouched.
     // Orientation is always kept, otherwise the image would be displayed rotated.
     // The kept date has no time zone, as it hints at the location.
-    // shortcut: images or videos appended to the main image (HDR gain map, motion photo) keep their own metadata, clean them before calling a file clean
     // shortcut: the date is only read from Exif, read XMP too when items dated by XMP alone matter
     fun remove(
         mimeType: String,
@@ -53,9 +52,23 @@ object MetadataRemover {
         createTempFile: () -> File,
     ): File {
         val output = createTempFile()
+        removeFromMain(mimeType, types, keepDate, openInput, createTempFile, output)
+        // an empty file means that the removal failed
+        if (mimeType == MimeTypes.JPEG && output.length() > 0) AppendedDataCleaner.clean(output, types)
+        return output
+    }
+
+    private fun removeFromMain(
+        mimeType: String,
+        types: Set<String>,
+        keepDate: Boolean,
+        openInput: () -> InputStream,
+        createTempFile: () -> File,
+        output: File,
+    ) {
         if (!types.contains(TYPE_EXIF)) {
             openInput().use { input -> output.outputStream().use { PixyMetaHelper.removeMetadata(input, it, types) } }
-            return output
+            return
         }
 
         val exif = openInput().use { ExifInterface(it) }
@@ -82,7 +95,6 @@ object MetadataRemover {
         } else {
             openInput().use { input -> output.outputStream().use { PixyMetaHelper.removeMetadata(input, it, types) } }
             val isRotated = orientation != ExifInterface.ORIENTATION_UNDEFINED && orientation != ExifInterface.ORIENTATION_NORMAL
-            // an empty file means that the removal failed
             if (output.length() > 0 && (date != null || isRotated)) {
                 ExifInterface(output).apply {
                     if (date != null) setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, date)
@@ -91,7 +103,6 @@ object MetadataRemover {
                 }
             }
         }
-        return output
     }
 
     private fun removeTiffExifFields(input: InputStream, output: OutputStream, date: String?) {
