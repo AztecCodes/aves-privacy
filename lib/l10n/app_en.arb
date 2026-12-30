@@ -1015,7 +1015,10 @@
   "settingsSubtitleThemeTextAlignmentCenter": "Center",
   "settingsSubtitleThemeTextAlignmentRight": "Right",
 
-  "settingsPrivacySectionTitle": "Privacy",
+  "settingsPrivacySectionTitle": "Privacy & Security",
+  "settingsAutoRemoveMetadata": "Remove metadata automatically",
+  "settingsRandomizeFileNames": "Randomize file names",
+  "settingsNotAvailableYet": "Not available yet",
   "settingsAllowInstalledAppAccess": "Access to app inventory",
   "settingsAllowInstalledAppAccessSubtitle": "Used to improve album display",
   "settingsAllowErrorReporting": "Anonymous error reporting",

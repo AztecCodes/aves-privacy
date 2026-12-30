@@ -44,8 +44,27 @@ class PrivacySection extends SettingsSection {
       if (!settings.useTvLayout) SettingsTilePrivacyEnableBin(),
       SettingsTilePrivacySaveSearchHistory(),
       if (!settings.useTvLayout) SettingsTilePrivacyAutoExportSettings(),
+      if (!settings.useTvLayout) SettingsTilePrivacyUpcoming((context) => context.l10n.settingsAutoRemoveMetadata),
+      if (!settings.useTvLayout) SettingsTilePrivacyUpcoming((context) => context.l10n.settingsRandomizeFileNames),
     ];
   }
+}
+
+// disabled until the feature works, so that users do not rely on protection that does not exist yet
+class SettingsTilePrivacyUpcoming(final String Function(BuildContext context) _title) extends SettingsTile {
+  @override
+  List<String> get settingKeys => []; // no editable settings
+
+  @override
+  String title(BuildContext context) => _title(context);
+
+  @override
+  Widget build(BuildContext context) => SettingsSwitchListTile(
+    selector: (context, s) => false,
+    onChanged: null,
+    title: title,
+    subtitle: (context) => context.l10n.settingsNotAvailableYet,
+  );
 }
 
 class SettingsTilePrivacyAutoExportSettings extends SettingsTile with PermissionAwareMixin {

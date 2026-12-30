@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- dark theme by default
+- Settings: "Privacy" section renamed to "Privacy & Security"
 - selection action bar at the bottom
 - menu review
 - progressive notification icon
