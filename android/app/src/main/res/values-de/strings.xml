@@ -9,4 +9,6 @@
     <string name="analysis_notification_default_title">Medien scannen</string>
     <string name="analysis_notification_action_stop">Abbrechen</string>
     <string name="map_shortcut_short_label">Karte</string>
+    <string name="auto_clean_channel_name">Automatische Bereinigung</string>
+    <string name="auto_clean_notification_failure">Neue Elemente, die nicht vollständig bereinigt oder umbenannt wurden: %1$d</string>
 </resources>

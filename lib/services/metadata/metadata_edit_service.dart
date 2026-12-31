@@ -23,6 +23,8 @@ abstract class MetadataEditService {
   Future<Map<String, Object?>> removeTrailerVideo(AvesEntry entry, List<String> c2paActions);
 
   Future<Map<String, Object?>> removeTypes(AvesEntry entry, List<String> c2paActions, Set<MetadataType> types, {required bool keepDate});
+
+  Future<void> configureAutoClean({required String? removeMetadataDir, required String? randomizeNamesDir});
 }
 
 class PlatformMetadataEditService implements MetadataEditService {
@@ -126,6 +128,18 @@ class PlatformMetadataEditService implements MetadataEditService {
       await _processPlatformException(entry, e, stack);
     }
     return {};
+  }
+
+  @override
+  Future<void> configureAutoClean({required String? removeMetadataDir, required String? randomizeNamesDir}) async {
+    try {
+      await _platform.invokeMethod('configureAutoClean', <String, Object?>{
+        'removeMetadataDir': removeMetadataDir,
+        'randomizeNamesDir': randomizeNamesDir,
+      });
+    } on PlatformException catch (e, stack) {
+      await reportService.recordError(e, stack);
+    }
   }
 
   Future<void> _processPlatformException(AvesEntry entry, PlatformException e, StackTrace stack) async {

@@ -513,10 +513,16 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
       }
     }
 
+    void _applyAutoClean() => metadataEditService.configureAutoClean(
+      removeMetadataDir: settings.autoRemoveMetadataPath,
+      randomizeNamesDir: settings.autoRandomizeFileNamesPath,
+    );
+
     final settingStream = settings.updateStream;
     // app
     settingStream.where((event) => event.key == SettingKeys.isInstalledAppAccessAllowedKey).listen((_) => _applyIsInstalledAppAccessAllowed());
     settingStream.where((event) => event.key == SettingKeys.localeKey || event.key == SettingKeys.forceWesternArabicNumeralsKey).listen((_) => _applyLocale());
+    settingStream.where((event) => event.key == SettingKeys.autoRemoveMetadataPathKey || event.key == SettingKeys.autoRandomizeFileNamesPathKey).listen((_) => _applyAutoClean());
     // display
     settingStream.where((event) => event.key == SettingKeys.displayRefreshRateModeKey).listen((_) => _applyDisplayRefreshRateMode());
     settingStream.where((event) => event.key == SettingKeys.maxBrightnessKey).listen((_) => _applyMaxBrightness());
@@ -532,6 +538,7 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
     _applyMaxBrightness();
     _applyKeepScreenOn();
     _applyIsRotationLocked();
+    _applyAutoClean();
   }
 
   Future<void> _setupErrorReporting() async {

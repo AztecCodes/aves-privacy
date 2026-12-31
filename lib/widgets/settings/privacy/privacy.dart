@@ -20,6 +20,7 @@ import 'package:aves/widgets/settings/privacy/permissions/permissions_tile.dart'
 import 'package:aves/widgets/settings/settings_definition.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 class PrivacySection extends SettingsSection {
@@ -44,27 +45,63 @@ class PrivacySection extends SettingsSection {
       if (!settings.useTvLayout) SettingsTilePrivacyEnableBin(),
       SettingsTilePrivacySaveSearchHistory(),
       if (!settings.useTvLayout) SettingsTilePrivacyAutoExportSettings(),
-      if (!settings.useTvLayout) SettingsTilePrivacyUpcoming((context) => context.l10n.settingsAutoRemoveMetadata),
-      if (!settings.useTvLayout) SettingsTilePrivacyUpcoming((context) => context.l10n.settingsRandomizeFileNames),
+      if (!settings.useTvLayout) SettingsTilePrivacyAutoRemoveMetadata(),
+      if (!settings.useTvLayout) SettingsTilePrivacyRandomizeFileNames(),
     ];
   }
 }
 
-// disabled until the feature works, so that users do not rely on protection that does not exist yet
-class SettingsTilePrivacyUpcoming(final String Function(BuildContext context) _title) extends SettingsTile {
+class SettingsTilePrivacyAutoRemoveMetadata extends SettingsTile with PermissionAwareMixin {
   @override
-  List<String> get settingKeys => []; // no editable settings
+  List<String> get settingKeys => [SettingKeys.autoRemoveMetadataPathKey];
 
   @override
-  String title(BuildContext context) => _title(context);
+  String title(BuildContext context) => context.l10n.settingsAutoRemoveMetadata;
 
   @override
   Widget build(BuildContext context) => SettingsSwitchListTile(
-    selector: (context, s) => false,
-    onChanged: null,
+    selector: (context, s) => s.autoRemoveMetadataPath != null,
+    onChanged: (v) async => settings.autoRemoveMetadataPath = v ? await requestAutoCleanDirectory(context, context.l10n.settingsAutoRemoveMetadataWarningDialogMessage) : null,
     title: title,
-    subtitle: (context) => context.l10n.settingsNotAvailableYet,
+    subtitle: (context) => settings.autoRemoveMetadataPath ?? context.l10n.settingsAutoCleanSubtitle,
   );
+}
+
+class SettingsTilePrivacyRandomizeFileNames extends SettingsTile with PermissionAwareMixin {
+  @override
+  List<String> get settingKeys => [SettingKeys.autoRandomizeFileNamesPathKey];
+
+  @override
+  String title(BuildContext context) => context.l10n.settingsRandomizeFileNames;
+
+  @override
+  Widget build(BuildContext context) => SettingsSwitchListTile(
+    selector: (context, s) => s.autoRandomizeFileNamesPath != null,
+    onChanged: (v) async => settings.autoRandomizeFileNamesPath = v ? await requestAutoCleanDirectory(context, context.l10n.settingsRandomizeFileNamesWarningDialogMessage) : null,
+    title: title,
+    subtitle: (context) => settings.autoRandomizeFileNamesPath ?? context.l10n.settingsAutoCleanSubtitle,
+  );
+}
+
+extension ExtraAutoClean on PermissionAwareMixin {
+  Future<String?> requestAutoCleanDirectory(BuildContext context, String message) async {
+    // both automations work on the same folder
+    final currentPath = settings.autoRemoveMetadataPath ?? settings.autoRandomizeFileNamesPath;
+    if (!await showConfirmationDialog(
+      context: context,
+      message: '$message\n\n${currentPath ?? context.l10n.settingsAutoCleanSelectFolderDialogMessage}',
+      ok: context.l10n.continueButtonLabel,
+    )) {
+      return null;
+    }
+    if (currentPath != null) return currentPath;
+
+    if (!context.mounted || !await checkSystemFilePickerEnabled(context)) return null;
+
+    // failures are reported by notification
+    await Permission.notification.request();
+    return storagePermissionService.requestSafAnyDirectoryAccess();
+  }
 }
 
 class SettingsTilePrivacyAutoExportSettings extends SettingsTile with PermissionAwareMixin {

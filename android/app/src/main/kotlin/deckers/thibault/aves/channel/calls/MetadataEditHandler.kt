@@ -2,7 +2,9 @@ package deckers.thibault.aves.channel.calls
 
 import android.content.Context
 import androidx.core.net.toUri
+import deckers.thibault.aves.AutoCleanService
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safe
+import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
 import deckers.thibault.aves.model.ContentAddress
 import deckers.thibault.aves.model.ExifInterfaceException
 import deckers.thibault.aves.model.ExifOrientationOp
@@ -39,6 +41,7 @@ class MetadataEditHandler(private val context: Context) : MethodCallHandler {
             "editMetadata" -> ioScope.launch { safe(call, result, ::editMetadata) }
             "removeTrailerVideo" -> ioScope.launch { safe(call, result, ::removeTrailerVideo) }
             "removeTypes" -> ioScope.launch { safe(call, result, ::removeTypes) }
+            "configureAutoClean" -> ioScope.launch { safeSuspend(call, result, ::configureAutoClean) }
             else -> result.notImplemented()
         }
     }
@@ -248,6 +251,15 @@ class MetadataEditHandler(private val context: Context) : MethodCallHandler {
             keepDate = keepDate,
             callback = callback,
         )
+    }
+
+    private suspend fun configureAutoClean(call: MethodCall, result: MethodChannel.Result) {
+        AutoCleanService.configure(
+            context = context.applicationContext,
+            removeMetadataDir = call.argument<String>("removeMetadataDir"),
+            randomizeNamesDir = call.argument<String>("randomizeNamesDir"),
+        )
+        result.success(null)
     }
 
     companion object {

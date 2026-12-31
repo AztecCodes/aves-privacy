@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Collection: random field when renaming items in bulk
 - option to keep the date taken when removing metadata
+- Settings: remove metadata and randomize file names automatically for new items in a folder
 - metadata removal for PNG, WebP, HEIC, AVIF and MP4
 - metadata removal applies to images and videos appended to JPEG (HDR gain map, motion photo)
 

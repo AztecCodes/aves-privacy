@@ -5,6 +5,9 @@ class SettingKeys {
     hasAcceptedTermsKey,
     catalogTimeZoneOffsetMillisKey,
     topEntryIdsKey,
+    // access is only granted on this device
+    autoRemoveMetadataPathKey,
+    autoRandomizeFileNamesPathKey,
     // history
     searchHistoryKey,
     recentSettingKeysKey,
@@ -28,6 +31,8 @@ class SettingKeys {
   static const isInstalledAppAccessAllowedKey = 'is_installed_app_access_allowed';
   static const isErrorReportingAllowedKey = 'is_crashlytics_enabled';
   static const autoExportPathKey = 'auto_export_path';
+  static const autoRemoveMetadataPathKey = 'auto_remove_metadata_path';
+  static const autoRandomizeFileNamesPathKey = 'auto_randomize_file_names_path';
   static const localeKey = 'locale';
   static const calendarKey = 'calendar';
   static const forceWesternArabicNumeralsKey = 'force_western_arabic_numerals';

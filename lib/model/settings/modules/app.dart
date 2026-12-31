@@ -27,6 +27,14 @@ mixin AppSettings on SettingsAccess {
 
   set autoExportPath(String? newValue) => set(SettingKeys.autoExportPathKey, newValue);
 
+  String? get autoRemoveMetadataPath => getString(SettingKeys.autoRemoveMetadataPathKey);
+
+  set autoRemoveMetadataPath(String? newValue) => set(SettingKeys.autoRemoveMetadataPathKey, newValue);
+
+  String? get autoRandomizeFileNamesPath => getString(SettingKeys.autoRandomizeFileNamesPathKey);
+
+  set autoRandomizeFileNamesPath(String? newValue) => set(SettingKeys.autoRandomizeFileNamesPathKey, newValue);
+
   static const localeSeparator = '-';
 
   // basic identifier, without extensions, used for language setup

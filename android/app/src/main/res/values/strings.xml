@@ -9,4 +9,6 @@
     <string name="analysis_channel_name">Media scan</string>
     <string name="analysis_notification_default_title">Scanning media</string>
     <string name="analysis_notification_action_stop">Stop</string>
+    <string name="auto_clean_channel_name">Automatic cleaning</string>
+    <string name="auto_clean_notification_failure">New items which were not fully cleaned or renamed: %1$d</string>
 </resources>

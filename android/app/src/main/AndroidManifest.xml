@@ -51,6 +51,8 @@
         tools:ignore="ProtectedPermissions" />
     <!-- to show analysis service progress via notification -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- to resume automatic cleaning -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- to change wallpaper -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- TODO TLAD [permission] remove when this is fixed: https://github.com/flutter/flutter/issues/42451 -->
@@ -279,6 +281,15 @@
         </receiver>
 
         <receiver
+            android:name=".AutoCleanStartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             android:exported="false">
             <intent-filter>
@@ -296,6 +307,10 @@
             android:foregroundServiceType="dataSync|mediaProcessing"
             tools:node="merge" />
 
+        <service
+            android:name=".AutoCleanService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name=".MediaPlaybackService"
             android:exported="false"
