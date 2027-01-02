@@ -8,25 +8,32 @@ import android.graphics.ColorSpace
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import android.util.Log
 import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import com.bumptech.glide.Glide
 import deckers.thibault.aves.channel.streams.darttoplatform.ByteSink
 import deckers.thibault.aves.glide.AvesAppGlideModule
 import deckers.thibault.aves.glide.MultiPageImage
 import deckers.thibault.aves.model.ContentAddress
 import deckers.thibault.aves.storage.StorageUtils
+import deckers.thibault.aves.storage.StorageUtils.DATA_URI_BASE64_SEPARATOR
 import deckers.thibault.aves.utils.BitmapRegionDecoderCompat
 import deckers.thibault.aves.utils.LogUtils
 import deckers.thibault.aves.utils.MathUtils
 import deckers.thibault.aves.utils.MemoryUtils
 import deckers.thibault.aves.utils.MimeTypes
+import deckers.thibault.aves.utils.UriUtils.isDataScheme
 import deckers.thibault.aves.utils.image.BitmapUtils
 import deckers.thibault.aves.utils.image.BitmapUtils.describe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.max
@@ -177,24 +184,33 @@ class RegionFetcher internal constructor(
 
         try {
             val bitmap = withContext(Dispatchers.IO) { target.get() }
-            val tempFile = StorageUtils.createTempFile(context).apply {
-                outputStream().use { output ->
-                    val encodedExport = bitmap.compress(exportFormat, 100, output)
-                    if (!encodedExport) {
-                        Log.w(LOG_TAG, "failed export via encoded bytes for $contentAddress exportFormat=$exportFormat, with bitmap=${bitmap.describe()}")
+            suspend fun encode(output: OutputStream) {
+                val encodedExport = bitmap.compress(exportFormat, 100, output)
+                if (!encodedExport) {
+                    Log.w(LOG_TAG, "failed export via encoded bytes for $contentAddress exportFormat=$exportFormat, with bitmap=${bitmap.describe()}")
 
-                        val mimeType = contentAddress.mimeType
-                        val decodedBytes = BitmapUtils.getBytes(bitmap, recycle = false, decoded = true, applyGainmap = false, mimeType = mimeType)
-                        if (decodedBytes != null) {
-                            val exportBitmap = createBitmap(bitmap.width, bitmap.height, PREFERRED_CONFIG)
-                            exportBitmap.copyPixelsFromBuffer(ByteBuffer.wrap(decodedBytes))
-                            val decodedExport = exportBitmap.compress(exportFormat, 100, output)
-                            if (!decodedExport) {
-                                Log.w(LOG_TAG, "failed to compress exportBitmap=${bitmap.describe()}")
-                            }
+                    val mimeType = contentAddress.mimeType
+                    val decodedBytes = BitmapUtils.getBytes(bitmap, recycle = false, decoded = true, applyGainmap = false, mimeType = mimeType)
+                    if (decodedBytes != null) {
+                        val exportBitmap = createBitmap(bitmap.width, bitmap.height, PREFERRED_CONFIG)
+                        exportBitmap.copyPixelsFromBuffer(ByteBuffer.wrap(decodedBytes))
+                        val decodedExport = exportBitmap.compress(exportFormat, 100, output)
+                        if (!decodedExport) {
+                            Log.w(LOG_TAG, "failed to compress exportBitmap=${bitmap.describe()}")
                         }
                     }
                 }
+            }
+
+            if (StorageUtils.isInVault(context, contentAddress.uri)) {
+                // keep the export in memory, one at a time, not to leave decrypted content on storage
+                exportUris.values.removeAll { it.isDataScheme }
+                val bytes = ByteArrayOutputStream().also { encode(it) }.toByteArray()
+                return "data:$EXPORT_MIME_TYPE$DATA_URI_BASE64_SEPARATOR${Base64.encodeToString(bytes, Base64.NO_WRAP)}".toUri()
+            }
+
+            val tempFile = StorageUtils.createTempFile(context).apply {
+                outputStream().use { encode(it) }
             }
             return Uri.fromFile(tempFile)
         } finally {
@@ -214,7 +230,7 @@ class RegionFetcher internal constructor(
         private const val EXPORT_MIME_TYPE = MimeTypes.JPEG
         private val EXPORT_FORMAT = Bitmap.CompressFormat.JPEG
         private val decoderPool = ArrayList<DecoderRef>()
-        private val exportUris = HashMap<Pair<Uri, Int?>, Uri>()
+        private val exportUris = ConcurrentHashMap<Pair<Uri, Int?>, Uri>()
 
         private val poolLock = ReentrantLock()
 

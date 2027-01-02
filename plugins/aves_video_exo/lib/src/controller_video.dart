@@ -101,7 +101,7 @@ class ExoVideoController extends AvesVideoController {
   }
 
   void _initController() {
-    _controller = VideoPlayerController.contentUri(Uri.parse(entry.uri));
+    _controller = VideoPlayerController.contentUri(Uri.parse(entry.readableUri));
   }
 
   void _onControllerStateChanged() {

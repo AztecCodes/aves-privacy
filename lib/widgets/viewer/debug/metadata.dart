@@ -48,7 +48,7 @@ class _MetadataTabState extends State<MetadataTab> {
     _pixyMetaLoader = AndroidDebugService.getPixyMetadata(entry);
 
     _mp4ParserDumpLoader = AndroidDebugService.getMp4ParserDump(entry);
-    _mpvDumpLoader = videoMetadataFetcher.getMetadata(uri: entry.uri, mimeType: entry.mimeType);
+    _mpvDumpLoader = videoMetadataFetcher.getMetadata(uri: entry.readableUri, mimeType: entry.mimeType);
     _tiffStructureLoader = AndroidDebugService.getTiffStructure(entry);
     _addressLoader = entry.hasGps
         ? geocodingService.getAddress(entry.latLng!, settings.avesLocale).then((addresses) {

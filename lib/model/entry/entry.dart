@@ -8,6 +8,7 @@ import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/model/metadata/address.dart';
 import 'package:aves/model/metadata/catalog.dart';
 import 'package:aves/model/metadata/trash.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/ref/mime_types.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/services/media/enums.dart';
@@ -26,6 +27,9 @@ class AvesEntry with AvesEntryBase {
 
   @override
   String uri;
+
+  @override
+  String get readableUri => vaults.getReadableUri(uri);
 
   @override
   int? pageId;

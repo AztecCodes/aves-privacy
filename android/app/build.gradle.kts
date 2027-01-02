@@ -250,6 +250,7 @@ dependencies {
     implementation(libs.metadata.extractor)
     implementation(libs.glide)
     implementation(libs.google.material)
+    implementation(libs.google.tink)
     // SLF4J implementation for `mp4parser`
     implementation(libs.slf4j)
 

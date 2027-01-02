@@ -152,6 +152,22 @@ object Metadata {
 
     private val previewFiles = HashMap<Uri, File>()
 
+    private fun needsPreview(mimeType: String?, sizeBytes: Long?) = when (mimeType) {
+        // formats known to yield OOM for large files
+        MimeTypes.DNG,
+        MimeTypes.DNG_ADOBE,
+        MimeTypes.HEIC,
+        MimeTypes.HEIC_SEQUENCE,
+        MimeTypes.HEIF,
+        MimeTypes.MP4,
+        MimeTypes.PSD_VND,
+        MimeTypes.PSD_X,
+        MimeTypes.TIFF,
+        null -> isDangerouslyLarge(sizeBytes)
+        // *probably* safe
+        else -> false
+    }
+
     private fun getSafeUri(
         context: Context,
         mimeType: String?,
@@ -159,37 +175,18 @@ object Metadata {
         path: String?,
         sizeBytes: Long?
     ): Uri {
-        return when (mimeType) {
-            // formats known to yield OOM for large files
-            MimeTypes.DNG,
-            MimeTypes.DNG_ADOBE,
-            MimeTypes.HEIC,
-            MimeTypes.HEIC_SEQUENCE,
-            MimeTypes.HEIF,
-            MimeTypes.MP4,
-            MimeTypes.PSD_VND,
-            MimeTypes.PSD_X,
-            MimeTypes.TIFF,
-            null ->
-                if (isDangerouslyLarge(sizeBytes)) {
-                    Log.d(LOG_TAG, "Dangerously large file with mimeType=$mimeType uri=$uri path=$path size=$sizeBytes")
-                    // make a preview from the beginning of the file,
-                    // hoping the metadata is accessible in the copied chunk
-                    var previewFile = previewFiles[uri]
-                    if (previewFile == null) {
-                        previewFile = createPreviewFile(context, uri)
-                        previewFiles[uri] = previewFile
-                    }
-                    Uri.fromFile(previewFile)
-                } else {
-                    // small enough to be safe as it is
-                    uri
-                }
+        // small enough to be safe as it is
+        if (!needsPreview(mimeType, sizeBytes)) return uri
 
-            else ->
-                // *probably* safe
-                uri
+        Log.d(LOG_TAG, "Dangerously large file with mimeType=$mimeType uri=$uri path=$path size=$sizeBytes")
+        // make a preview from the beginning of the file,
+        // hoping the metadata is accessible in the copied chunk
+        var previewFile = previewFiles[uri]
+        if (previewFile == null) {
+            previewFile = createPreviewFile(context, uri)
+            previewFiles[uri] = previewFile
         }
+        return Uri.fromFile(previewFile)
     }
 
     fun createPreviewFile(context: Context, uri: Uri): File {
@@ -199,18 +196,25 @@ object Metadata {
     }
 
     fun openSafeInputStream(context: Context, contentAddress: ContentAddress, sizeBytes: Long?): InputStream? {
-        val safeUri = getSafeUri(
-            context = context,
-            mimeType = contentAddress.mimeType,
-            uri = contentAddress.uri,
-            path = contentAddress.path,
-            sizeBytes = sizeBytes,
-        )
-        return StorageUtils.openInputStream(context, safeUri)
+        return openSafeInputStream(context, contentAddress.mimeType, contentAddress.uri, contentAddress.path, sizeBytes)
     }
 
     // alternative signature to allow unknown MIME type
     fun openSafeInputStream(context: Context, mimeType: String?, uri: Uri, path: String?, sizeBytes: Long?): InputStream? {
+        if (needsPreview(mimeType, sizeBytes) && StorageUtils.isInVault(context, uri)) {
+            // keep the preview in memory, not to leave decrypted content on storage
+            return StorageUtils.openInputStream(context, uri)?.use { input ->
+                val bytes = ByteArray(PREVIEW_SIZE.toInt())
+                var length = 0
+                while (length < bytes.size) {
+                    val count = input.read(bytes, length, bytes.size - length)
+                    if (count < 0) break
+                    length += count
+                }
+                bytes.inputStream(0, length)
+            }
+        }
+
         val safeUri = getSafeUri(
             context = context,
             mimeType = mimeType,

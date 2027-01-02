@@ -11,9 +11,12 @@ All notable changes to this project will be documented in this file.
 - Settings: remove metadata and randomize file names automatically for new items in a folder
 - metadata removal for PNG, WebP, HEIC, AVIF and MP4
 - metadata removal applies to images and videos appended to JPEG (HDR gain map, motion photo)
+- Vaults: items are encrypted, with one key per file in the Android Keystore, erased on deletion
 
 ### Changed
 
+- Vaults: hidden until a long press on the title of the albums page, or of the album picker
+- Vaults: deleted items no longer go to the recycle bin
 - dark theme by default
 - items without a metadata date are no longer dated before renaming, moving, copying, or editing
 - Settings: "Privacy" section renamed to "Privacy & Security"

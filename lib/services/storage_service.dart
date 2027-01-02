@@ -17,6 +17,8 @@ abstract class StorageService {
 
   Future<Set<String>> getUntrackedTrashPaths(Iterable<String> knownPaths);
 
+  Future<void> encryptVault(String vaultName);
+
   Future<Set<String>> getUntrackedVaultPaths(String vaultName, Iterable<String> knownPaths);
 
   Future<String> getVaultRoot();
@@ -103,6 +105,17 @@ class PlatformStorageService implements StorageService {
       await reportService.recordError(e, stack);
     }
     return {};
+  }
+
+  @override
+  Future<void> encryptVault(String vaultName) async {
+    try {
+      await _platform.invokeMethod('encryptVault', <String, Object?>{
+        'vault': vaultName,
+      });
+    } on PlatformException catch (e, stack) {
+      await reportService.recordError(e, stack);
+    }
   }
 
   @override

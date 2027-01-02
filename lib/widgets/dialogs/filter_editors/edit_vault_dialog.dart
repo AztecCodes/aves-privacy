@@ -1,7 +1,4 @@
 import 'package:aves/model/device.dart';
-import 'package:aves/model/filters/covered/stored_album.dart';
-import 'package:aves/model/settings/settings.dart';
-import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/vaults/details.dart';
 import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/common/services.dart';
@@ -10,13 +7,11 @@ import 'package:aves/widgets/common/action_mixins/feedback.dart';
 import 'package:aves/widgets/common/action_mixins/vault_aware.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/identity/aves_list_subtitle.dart';
-import 'package:aves/widgets/dialogs/aves_confirmation_dialog.dart';
 import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/selection_dialogs/common.dart';
 import 'package:aves/widgets/dialogs/selection_dialogs/single_selection.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 class const EditVaultDialog({
   super.key,
@@ -30,7 +25,6 @@ class const EditVaultDialog({
 
 class _EditVaultDialogState extends State<EditVaultDialog> with FeedbackMixin, VaultAwareMixin {
   final TextEditingController _nameController = TextEditingController();
-  late bool _useBin;
   late bool _autoLockScreenOff;
   late VaultLockType _lockType;
 
@@ -54,11 +48,9 @@ class _EditVaultDialogState extends State<EditVaultDialog> with FeedbackMixin, V
         VaultDetails(
           name: '',
           autoLockScreenOff: true,
-          useBin: settings.enableBin,
           lockType: _lockTypeOptions.first,
         );
     _nameController.text = details.name;
-    _useBin = details.useBin;
     _autoLockScreenOff = details.autoLockScreenOff;
     _lockType = details.lockType;
     _validate();
@@ -117,30 +109,6 @@ class _EditVaultDialogState extends State<EditVaultDialog> with FeedbackMixin, V
           onChanged: (v) => setState(() => _autoLockScreenOff = v),
           title: Text(l10n.vaultDialogLockModeWhenScreenOff),
         ),
-        if (settings.enableBin)
-          SwitchListTile(
-            value: _useBin,
-            onChanged: (v) async {
-              if (!v) {
-                final album = initialDetails?.path;
-                if (album != null) {
-                  final filter = StoredAlbumFilter(album, null);
-                  final source = context.read<CollectionSource>();
-                  if (source.trashedEntries.any(filter.test)) {
-                    if (!await showConfirmationDialog(
-                      context: context,
-                      message: l10n.settingsDisablingBinWarningDialogMessage,
-                      ok: l10n.applyButtonLabel,
-                    )) {
-                      return;
-                    }
-                  }
-                }
-              }
-              setState(() => _useBin = v);
-            },
-            title: Text(l10n.settingsEnableBin),
-          ),
       ],
       actions: [
         const CancelButton(),
@@ -179,7 +147,6 @@ class _EditVaultDialogState extends State<EditVaultDialog> with FeedbackMixin, V
     final details = VaultDetails(
       name: _getNewName(),
       autoLockScreenOff: _autoLockScreenOff,
-      useBin: _useBin,
       lockType: _lockType,
     );
     if (!await setVaultPass(context, details)) return;

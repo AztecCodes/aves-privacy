@@ -27,6 +27,8 @@ metadataExtractor = "2.22.0"
 mp4parser = "c2898f1832"
 pixymeta = "e36bfbbf3d"
 slf4j = "2.0.20"
+# same version as the transitive dependency of `security-crypto`
+tink = "1.8.0"
 tiffBitmapFactory = "424b18a4ae"
 reproducibleBuilds = "1.1"
 
@@ -54,6 +56,7 @@ glideKsp = { module = "com.github.bumptech.glide:ksp", version.ref = "glide" }
 google-firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics-gradle", version.ref = "firebase" }
 google-gms = { module = "com.google.gms:google-services", version.ref = "gms" }
 google-material = { module = "com.google.android.material:material", version.ref = "material" }
+google-tink = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 gradle = { module = "com.android.tools.build:gradle", version.ref = "androidGradlePlugin" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 junit = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }

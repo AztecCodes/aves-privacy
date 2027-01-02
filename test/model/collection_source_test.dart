@@ -13,6 +13,8 @@ import 'package:aves/model/metadata/catalog.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/source/media_store_source.dart';
+import 'package:aves/model/vaults/details.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:flutter/widgets.dart';
@@ -81,6 +83,27 @@ void main() {
 
     await Future.pause(const Duration(seconds: 1));
     expect(source.allEntries.length, 1);
+  });
+
+  test('vaults are not listed until revealed, and locked when hidden again', () async {
+    final source = await _initSource();
+    const details = VaultDetails(name: 'secret', autoLockScreenOff: true, lockType: .pin);
+    await vaults.create(details);
+    expect(source.rawAlbums, isEmpty);
+
+    vaults.toggleRevealed();
+    expect(source.rawAlbums, [details.path]);
+    expect(vaults.isLocked(details.path), false);
+
+    vaults.toggleRevealed();
+    expect(source.rawAlbums, isEmpty);
+    expect(vaults.isLocked(details.path), true);
+
+    expect(
+      vaults.getReadableUri('file:///vault/secret/a%20b.mp4'),
+      endsWith('.file_provider/vault/secret/a%20b.mp4'),
+    );
+    expect(vaults.getReadableUri('file:///other/c.mp4'), 'file:///other/c.mp4');
   });
 
   test('album/country/tag hidden on launch when their items are hidden by entry prop', () async {

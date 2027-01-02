@@ -17,6 +17,7 @@ import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.bumptech.glide.module.LibraryGlideModule
 import com.bumptech.glide.signature.ObjectKey
 import deckers.thibault.aves.model.ContentAddress
+import deckers.thibault.aves.storage.StorageUtils
 import org.beyka.tiffbitmapfactory.TiffBitmapFactory
 
 @GlideModule
@@ -55,7 +56,7 @@ internal class TiffFetcher(val model: TiffImage, val width: Int, val height: Int
         val customSize = width > 0 && height > 0
         if (customSize) {
             // determine sample size
-            val fd = context.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+            val fd = context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, uri), "r")?.detachFd()
             if (fd == null) {
                 callback.onLoadFailed(Exception("null file descriptor"))
                 return
@@ -75,7 +76,7 @@ internal class TiffFetcher(val model: TiffImage, val width: Int, val height: Int
         }
 
         // decode
-        val fd = context.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+        val fd = context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, uri), "r")?.detachFd()
         if (fd == null) {
             callback.onLoadFailed(Exception("null file descriptor"))
             return

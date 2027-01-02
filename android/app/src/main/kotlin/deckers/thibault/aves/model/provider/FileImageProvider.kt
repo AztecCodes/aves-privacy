@@ -9,6 +9,8 @@ import deckers.thibault.aves.model.ContentAddress
 import deckers.thibault.aves.model.EntryFields
 import deckers.thibault.aves.model.FieldMap
 import deckers.thibault.aves.model.SourceEntry
+import deckers.thibault.aves.storage.StorageUtils
+import deckers.thibault.aves.storage.VaultFiles
 import deckers.thibault.aves.utils.FileUtils
 import deckers.thibault.aves.utils.FileUtils.getFileSize
 import deckers.thibault.aves.utils.LogUtils
@@ -131,6 +133,7 @@ internal class FileImageProvider : ImageProvider() {
         private val LOG_TAG = LogUtils.createTag<MediaStoreImageProvider>()
 
         fun insert(
+            context: Context,
             targetDirPath: String,
             targetFileName: String,
             write: (OutputStream) -> Unit,
@@ -142,7 +145,11 @@ internal class FileImageProvider : ImageProvider() {
             }
 
             val file = File(targetDir, targetFileName)
-            FileOutputStream(file).use(write)
+            if (StorageUtils.isInVault(context, file.path)) {
+                VaultFiles.write(file, StorageUtils.createTempFile(context), write)
+            } else {
+                FileOutputStream(file).use(write)
+            }
             return file.path
         }
 

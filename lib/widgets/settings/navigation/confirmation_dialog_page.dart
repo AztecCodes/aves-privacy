@@ -1,4 +1,5 @@
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/widgets/common/basic/scaffold.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/settings/common/tiles/switch_list.dart';
@@ -43,12 +44,14 @@ class ConfirmationDialogPage extends StatelessWidget {
               onChanged: (v) => settings.confirmAfterMoveToBin = v,
               title: (_) => l10n.settingsConfirmationAfterMoveToBinItems,
             ),
-            const Divider(height: 32),
-            SettingsSwitchListTile(
-              selector: (context, s) => s.confirmCreateVault,
-              onChanged: (v) => settings.confirmCreateVault = v,
-              title: (_) => l10n.settingsConfirmationVaultDataLoss,
-            ),
+            if (vaults.isRevealed) ...[
+              const Divider(height: 32),
+              SettingsSwitchListTile(
+                selector: (context, s) => s.confirmCreateVault,
+                onChanged: (v) => settings.confirmCreateVault = v,
+                title: (_) => l10n.settingsConfirmationVaultDataLoss,
+              ),
+            ],
           ],
         ),
       ),

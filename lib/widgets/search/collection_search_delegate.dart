@@ -25,6 +25,7 @@ import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/source/location/country.dart';
 import 'package:aves/model/source/location/place.dart';
 import 'package:aves/model/source/tag.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/media/enums.dart';
 import 'package:aves/widgets/collection/collection_page.dart';
 import 'package:aves/widgets/common/action_mixins/feedback.dart';
@@ -120,7 +121,7 @@ class CollectionSearchDelegate extends AvesSearchDelegate with FeedbackMixin, Va
             return Selector<Settings, Set<CollectionFilter>>(
               selector: (context, s) => s.hiddenFilters,
               builder: (context, hiddenFilters, child) {
-                bool notHidden(CollectionFilter filter) => !hiddenFilters.contains(filter);
+                bool notHidden(CollectionFilter filter) => !hiddenFilters.contains(filter) && !(filter is StoredAlbumFilter && vaults.isHidden(filter.album));
                 bool isVisible(CollectionFilter filter) => containQuery(filter) && notHidden(filter);
 
                 final visibleTypeFilters = typeFilters.where(notHidden).toList();

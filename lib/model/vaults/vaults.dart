@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aves/model/entry/entry.dart';
+import 'package:aves/model/device.dart';
 import 'package:aves/model/entry/origins.dart';
+import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/vaults/details.dart';
 import 'package:aves/services/common/services.dart';
+import 'package:aves/utils/android_file_utils.dart';
 import 'package:aves_screen_state/aves_screen_state.dart';
 import 'package:aves_utils/aves_utils.dart';
 import 'package:collection/collection.dart';
@@ -18,6 +21,7 @@ class Vaults {
   final Set<StreamSubscription> _subscriptions = {};
   Set<VaultDetails> _rows = {};
   final Set<String> _unlockedDirPaths = {};
+  bool _revealed = false;
 
   final AChangeNotifier contentChangeNotifier = .new();
   final AChangeNotifier lockStateChangeNotifier = .new();
@@ -146,6 +150,25 @@ class Vaults {
     return vaultDirectories.any(path.startsWith);
   }
 
+  // vault files are encrypted, so other consumers of the URI need to go through the provider
+  String getReadableUri(String uriString) {
+    if (!isVaultEntryUri(uriString)) return uriString;
+    return uriString.replaceFirst('$_fileScheme://${androidFileUtils.vaultRoot}', 'content://${device.packageName}.file_provider/vault/');
+  }
+
+  // vaults are only listed after a discreet gesture, which is not available on TV
+  bool get isRevealed => _revealed || settings.useTvLayout;
+
+  bool isHidden(String dirPath) => !isRevealed && isVault(dirPath);
+
+  void toggleRevealed() {
+    _revealed = !_revealed;
+    if (!_revealed) {
+      _unlockedDirPaths.clear();
+    }
+    _onLockStateChanged();
+  }
+
   void lock(Set<String> dirPaths) {
     final unlocked = dirPaths.where((v) => isVault(v) && !isLocked(v)).toSet();
     if (unlocked.isEmpty) return;
@@ -156,6 +179,11 @@ class Vaults {
 
   Future<void> unlock(BuildContext context, String dirPath) async {
     if (!vaults.isVault(dirPath) || !vaults.isLocked(dirPath)) return;
+
+    final vaultName = VaultDetails.nameFromPath(dirPath);
+    if (vaultName != null) {
+      await storageService.encryptVault(vaultName);
+    }
 
     // recover untracked vault items
     final source = context.read<CollectionSource>();
@@ -199,12 +227,8 @@ class Vaults {
             sourceEntry.origin = EntryOrigins.vault;
             newEntries.add(sourceEntry);
           } else {
-            await reportService.recordError('Untracked vault item at uri=$uri is not a valid media file. Deleting...');
-            try {
-              await File(untrackedPath).delete();
-            } catch (error, stack) {
-              await reportService.recordError('Failed to remove invalid untracked vault item at path=$untrackedPath with error=$error\n$stack');
-            }
+            // do not delete it, as decryption may have failed temporarily
+            await reportService.recordError('Untracked vault item at uri=$uri is not a valid media file.');
           }
         }
       });
@@ -212,7 +236,12 @@ class Vaults {
     return newEntries;
   }
 
-  void _onScreenOff() => lock(all.where((v) => v.autoLockScreenOff).map((v) => v.path).toSet());
+  void _onScreenOff() {
+    lock(all.where((v) => v.autoLockScreenOff).map((v) => v.path).toSet());
+    if (_revealed && _unlockedDirPaths.isEmpty) {
+      toggleRevealed();
+    }
+  }
 
   bool get needProtection => _unlockedDirPaths.isNotEmpty;
 

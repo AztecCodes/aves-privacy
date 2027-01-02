@@ -419,7 +419,7 @@ class DebugHandler(private val context: Context) : MethodCallHandler {
 
         try {
             val metadataMap = HashMap<String, FieldMap>()
-            var fd = context.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+            var fd = context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, uri), "r")?.detachFd()
             if (fd == null) {
                 result.error("getTiffStructure-fd", "failed to get file descriptor", null)
                 return
@@ -431,7 +431,7 @@ class DebugHandler(private val context: Context) : MethodCallHandler {
             metadataMap["0"] = tiffOptionsToMap(options)
             val dirCount = options.outDirectoryCount
             for (page in 1..<dirCount) {
-                fd = context.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+                fd = context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, uri), "r")?.detachFd()
                 if (fd == null) {
                     result.error("getTiffStructure-fd", "failed to get file descriptor", null)
                     return

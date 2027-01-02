@@ -41,7 +41,7 @@ object MultiTrackMedia {
     private fun trackIndexToImageIndex(context: Context, uri: Uri, trackIndex: Int): Int? {
         val extractor = MediaExtractor()
         try {
-            extractor.setDataSource(context, uri, null)
+            extractor.setDataSource(context, StorageUtils.getReadableUri(context, uri), null)
             val trackCount = extractor.trackCount
             var imageIndex = 0
             for (i in 0..<trackCount) {

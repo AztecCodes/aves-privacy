@@ -2,13 +2,16 @@ package deckers.thibault.aves.channel.calls
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import deckers.thibault.aves.AutoCleanService
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safe
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
 import deckers.thibault.aves.storage.MediaStoreUriHelper
 import deckers.thibault.aves.storage.PermissionManager
 import deckers.thibault.aves.storage.StorageUtils
+import deckers.thibault.aves.storage.VaultFiles
 import deckers.thibault.aves.utils.FileUtils.getFolderSize
+import deckers.thibault.aves.utils.LogUtils
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -29,6 +32,7 @@ class StorageHandler(private val context: Context) : MethodCallHandler {
             "getStorageVolumes" -> ioScope.launch { safe(call, result, ::getStorageVolumes) }
             "getCacheDirectory" -> ioScope.launch { safe(call, result, ::getCacheDirectory) }
             "getUntrackedTrashPaths" -> ioScope.launch { safe(call, result, ::getUntrackedTrashPaths) }
+            "encryptVault" -> ioScope.launch { safe(call, result, ::encryptVault) }
             "getUntrackedVaultPaths" -> ioScope.launch { safe(call, result, ::getUntrackedVaultPaths) }
             "getVaultRoot" -> ioScope.launch { safe(call, result, ::getVaultRoot) }
             "getFreeSpace" -> ioScope.launch { safe(call, result, ::getFreeSpace) }
@@ -140,6 +144,27 @@ class StorageHandler(private val context: Context) : MethodCallHandler {
         result.success(untrackedPaths)
     }
 
+    // encrypts files which were added before vaults were encrypted
+    private fun encryptVault(call: MethodCall, result: MethodChannel.Result) {
+        val vault = call.argument<String>("vault")
+        if (vault == null) {
+            result.error("encryptVault-args", "missing arguments", null)
+            return
+        }
+
+        val files = File(StorageUtils.getVaultRoot(context), vault).listFiles() ?: arrayOf()
+        files.filter { it.isFile && !VaultFiles.isEncrypted(it) }.forEach { file ->
+            try {
+                val lastModified = file.lastModified()
+                VaultFiles.write(file, StorageUtils.createTempFile(context)) { output -> file.inputStream().use { it.copyTo(output) } }
+                file.setLastModified(lastModified)
+            } catch (ex: Exception) {
+                Log.w(LOG_TAG, "failed to encrypt file=$file", ex)
+            }
+        }
+        result.success(null)
+    }
+
     private fun getUntrackedVaultPaths(call: MethodCall, result: MethodChannel.Result) {
         val vault = call.argument<String>("vault")
         val knownPaths = call.argument<List<String>>("knownPaths")
@@ -205,6 +230,7 @@ class StorageHandler(private val context: Context) : MethodCallHandler {
     }
 
     companion object {
+        private val LOG_TAG = LogUtils.createTag<StorageHandler>()
         const val CHANNEL = "deckers.thibault/aves/storage"
     }
 }

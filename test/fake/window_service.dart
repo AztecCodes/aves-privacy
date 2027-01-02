@@ -8,6 +8,9 @@ class FakeWindowService extends Fake implements WindowService {
   Future<bool> isActivity() => SynchronousFuture(true);
 
   @override
+  Future<void> secureScreen(bool on) => SynchronousFuture(null);
+
+  @override
   Future<void> keepScreenOn(bool on) => SynchronousFuture(null);
 
   @override

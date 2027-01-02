@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.net.Uri
 import deckers.thibault.aves.channel.streams.darttoplatform.ByteSink
 import deckers.thibault.aves.glide.TiffFetcher
+import deckers.thibault.aves.storage.StorageUtils
 import deckers.thibault.aves.utils.MimeTypes
 import deckers.thibault.aves.utils.image.BitmapUtils
 import org.beyka.tiffbitmapfactory.DecodeArea
@@ -24,7 +25,7 @@ class TiffRegionFetcher internal constructor(
         result: ByteSink,
     ) {
         try {
-            val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+            val pfd = context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, uri), "r")
             if (pfd == null) {
                 result.error("fetch-fd", "failed to get file descriptor for uri=$uri", null)
                 return

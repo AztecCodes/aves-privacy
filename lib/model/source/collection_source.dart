@@ -660,6 +660,7 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
   void _onVaultsChanged() {
     final newlyVisibleFilters = vaults.vaultDirectories.whereNot(vaults.isLocked).map((v) => StoredAlbumFilter(v, null)).toSet();
     _onFilterVisibilityChanged(newlyVisibleFilters);
+    notifyAlbumsChanged();
   }
 }
 

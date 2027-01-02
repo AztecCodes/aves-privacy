@@ -311,10 +311,7 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
 
   Future<void> _delete(BuildContext context) async {
     final entries = _getTargetItems(context);
-    final byBinUsage = groupBy<AvesEntry, bool>(entries, (entry) {
-      final details = vaults.getVault(entry.directory);
-      return details?.useBin ?? settings.enableBin;
-    });
+    final byBinUsage = groupBy<AvesEntry, bool>(entries, (entry) => settings.enableBin && vaults.getVault(entry.directory) == null);
     await Future.forEach(byBinUsage.entries, (kv) async {
       await doDelete(
         context: context,

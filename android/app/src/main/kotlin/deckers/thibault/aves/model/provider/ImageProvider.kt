@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.BaseColumns
 import android.provider.OpenableColumns
 import android.util.Log
@@ -58,6 +59,7 @@ import deckers.thibault.aves.model.UndecodableCopyException
 import deckers.thibault.aves.storage.MediaStoreUriHelper
 import deckers.thibault.aves.storage.PermissionManager
 import deckers.thibault.aves.storage.StorageUtils
+import deckers.thibault.aves.storage.VaultFiles
 import deckers.thibault.aves.storage.StorageUtils.ensureTrailingSeparator
 import deckers.thibault.aves.storage.StorageUtils.getVolumePath
 import deckers.thibault.aves.storage.apis.MediaStorePermissions
@@ -83,7 +85,7 @@ import deckers.thibault.aves.utils.image.BitmapUtils
 import deckers.thibault.aves.utils.image.BmpWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -145,6 +147,7 @@ abstract class ImageProvider {
         when (editionApi) {
             StorageApi.FILE -> {
                 return FileImageProvider.insert(
+                    context = context,
                     targetDirPath = targetDir,
                     targetFileName = "$targetNameWithoutExtension${extensionFor(mimeType, defaultExtension)}",
                     write = write,
@@ -250,6 +253,11 @@ abstract class ImageProvider {
         val path = contentAddress.path ?: throw Exception("failed to delete file because path is null")
 
         val file = File(path)
+
+        if (StorageUtils.isInVault(context, path)) {
+            VaultFiles.erase(file)
+            return
+        }
 
         val initialContentExists = contentExists(context, uri)
         val initialFileExists = file.exists()
@@ -393,6 +401,12 @@ abstract class ImageProvider {
                 }
                 callback.onSuccess(result)
             }
+
+            if (StorageUtils.isInVault(context, ensureTrailingSeparator(targetDir))) {
+                // remove thumbnails cached before entering the vault
+                // shortcut: this clears the whole cache, as items cannot be found in it, track cache keys if regenerating it gets slow
+                Glide.get(context).clearDiskCache()
+            }
         }
     }
 
@@ -492,6 +506,13 @@ abstract class ImageProvider {
             }
         }
 
+        // files entering, leaving, or copied within vaults need to be encrypted or decrypted
+        val fromVault = sourcePath != null && StorageUtils.isInVault(context, sourcePath)
+        val toVault = StorageUtils.isInVault(context, targetDirPath)
+        if (fromVault != toVault || (toVault && copy)) {
+            moveApi = null
+        }
+
         val beforeMove = System.nanoTime()
         val effectiveTargetPath = when (moveApi) {
             StorageApi.FILE -> {
@@ -529,9 +550,9 @@ abstract class ImageProvider {
                     defaultExtension = sourceExtension,
                 ) { output: OutputStream ->
                     try {
-                        StorageUtils.openInputStream(context, sourceUri)?.use { input ->
-                            input.copyTo(output)
-                        }
+                        // do not go on with an empty target, as the source may be deleted next
+                        val input = StorageUtils.openInputStream(context, sourceUri) ?: throw IOException("failed to open source uri=$sourceUri")
+                        input.use { it.copyTo(output) }
                     } catch (ex: SyncFailedException) {
                         // The copied file is synced after writing, but it consistently fails in some cases
                         // (e.g. copying to SD card on Xiaomi 2201117PG with Android 11).
@@ -546,6 +567,8 @@ abstract class ImageProvider {
                         deleteSingle(context, ContentAddress(mimeType = mimeType, uri = sourceUri, path = sourcePath, pageId = null))
                     } catch (ex: Exception) {
                         Log.w(LOG_TAG, "failed to delete entry with path=$sourcePath", ex)
+                        // do not let the user believe that the only copy left is the encrypted one
+                        if (toVault && sourceFile?.exists() == true) throw ex
                     }
                 }
 
@@ -934,7 +957,7 @@ abstract class ImageProvider {
         }
 
         // copy the edited temporary file back to the original
-        editableFile.copyTo(outputStream(context, targetContentAddress))
+        overwrite(context, targetContentAddress, editableFile)
         editableFile.delete()
     }
 
@@ -1096,9 +1119,7 @@ abstract class ImageProvider {
                 if (targetFile.exists()) {
                     // move replaced file to temp storage
                     // so that it can be used as a source for conversion or metadata copy
-                    replacedFileCopy = StorageUtils.createTempFile(context).apply {
-                        targetFile.copyTo(outputStream())
-                    }
+                    replacedFileCopy = StorageUtils.createTempFile(context, Uri.fromFile(targetFile), null)
                     deletePath(context, targetFile.path, mimeType)
                 }
             }
@@ -1129,7 +1150,7 @@ abstract class ImageProvider {
     private fun ensureDecodable(mimeType: String, context: Context, uri: Uri) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isMimeTypeSupported(mimeType)) {
             // `ImageDecoder` auto closes the source
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, StorageUtils.getReadableUri(context, uri)))
         }
     }
 
@@ -1182,8 +1203,11 @@ abstract class ImageProvider {
                 input ?: throw Exception("failed to open input stream from $contentAddress")
 
                 val imageBytes = ByteArray(imageSize)
-                input.read(imageBytes, 0, imageSize)
-                input.read(trailerVideoBytes, 0, videoByteSize)
+                // a single `read` may return less than requested, which would corrupt the edited file
+                DataInputStream(input).use {
+                    it.readFully(imageBytes)
+                    it.readFully(trailerVideoBytes)
+                }
 
                 // copy only the image to a temporary file for editing
                 // video will be appended after metadata modification
@@ -1239,7 +1263,7 @@ abstract class ImageProvider {
             }
 
             // copy the edited temporary file back to the original
-            editableFile.copyTo(outputStream(context, contentAddress))
+            overwrite(context, contentAddress, editableFile)
 
             if (autoCorrectTrailerOffset && !checkTrailerOffset(
                     context = context,
@@ -1297,8 +1321,11 @@ abstract class ImageProvider {
                 input ?: throw Exception("failed to open input stream from $contentAddress")
 
                 val imageBytes = ByteArray(imageSize)
-                input.read(imageBytes, 0, imageSize)
-                input.read(trailerVideoBytes, 0, videoByteSize)
+                // a single `read` may return less than requested, which would corrupt the edited file
+                DataInputStream(input).use {
+                    it.readFully(imageBytes)
+                    it.readFully(trailerVideoBytes)
+                }
 
                 // copy only the image to a temporary file for editing
                 // video will be appended after metadata modification
@@ -1342,7 +1369,7 @@ abstract class ImageProvider {
             }
 
             // copy the edited temporary file back to the original
-            editableFile.copyTo(outputStream(context, contentAddress))
+            overwrite(context, contentAddress, editableFile)
 
             if (autoCorrectTrailerOffset && !checkTrailerOffset(
                     context = context,
@@ -1399,15 +1426,7 @@ abstract class ImageProvider {
                 }
             }
 
-            val pfd = StorageUtils.openOutputFileDescriptor(
-                context = context,
-                contentAddress = contentAddress,
-                // do not truncate with "t"
-                // "w" is enough on API 29+, but it will yield an empty file on API <29
-                // so "r" is necessary for backward compatibility
-                mode = "rw",
-            ) ?: throw FileDescriptorException("failed to open output file descriptor for $contentAddress")
-            pfd.use {
+            editInPlace(context, contentAddress) {
                 FileOutputStream(it.fileDescriptor).use { outputStream ->
                     outputStream.channel.use { outputChannel ->
                         edits.forEach { [offset, bytes] ->
@@ -1506,7 +1525,7 @@ abstract class ImageProvider {
 
         try {
             // copy the edited temporary file back to the original
-            editableFile.copyTo(outputStream(context, contentAddress))
+            overwrite(context, contentAddress, editableFile)
 
             if (autoCorrectTrailerOffset && !checkTrailerOffset(
                     context = context,
@@ -1671,12 +1690,11 @@ abstract class ImageProvider {
         } catch (ex: Exception) {
             Log.d(LOG_TAG, "failed to edit trailer video", ex)
             // skip
+            editableFile.delete()
             return trailerVideoBytes
         }
 
-        val baos = ByteArrayOutputStream()
-        editableFile.copyTo(baos)
-        return baos.toByteArray()
+        return editableFile.readBytes().also { editableFile.delete() }
     }
 
     private fun addC2paManifest(
@@ -1712,7 +1730,7 @@ abstract class ImageProvider {
         if (!listOf(C2paValidity.VALID, C2paValidity.TRUSTED).contains(signedValidity)) return
 
         // copy the edited temporary file back to the original
-        signedFile.copyTo(outputStream(context, contentAddress))
+        overwrite(context, contentAddress, signedFile)
         signedFile.delete()
     }
 
@@ -2107,7 +2125,7 @@ abstract class ImageProvider {
 
         try {
             // copy the edited temporary file back to the original
-            editableFile.copyTo(outputStream(context, contentAddress))
+            overwrite(context, contentAddress, editableFile)
             editableFile.delete()
         } catch (ex: Exception) {
             callback.onFailure(ex)
@@ -2138,12 +2156,7 @@ abstract class ImageProvider {
         if (isVideo(mimeType)) {
             try {
                 // edit in place, as videos may be too large to be copied
-                val pfd = StorageUtils.openOutputFileDescriptor(
-                    context = context,
-                    contentAddress = contentAddress,
-                    mode = "rw",
-                ) ?: throw FileDescriptorException("failed to open output file descriptor for $contentAddress")
-                pfd.use {
+                editInPlace(context, contentAddress) {
                     val input = FileInputStream(it.fileDescriptor).channel
                     val output = FileOutputStream(it.fileDescriptor).channel
                     IsoBmffCleaner(input, 0, input.size(), types, keepDate).cleanVideo(output, isWholeFile = true)
@@ -2198,7 +2211,7 @@ abstract class ImageProvider {
 
         try {
             // copy the edited temporary file back to the original
-            editableFile.copyTo(outputStream(context, contentAddress))
+            overwrite(context, contentAddress, editableFile)
 
             if (!types.contains(TYPE_XMP) && isTrailerVideoValid && !checkTrailerOffset(
                     context = context,
@@ -2220,6 +2233,40 @@ abstract class ImageProvider {
 
         addC2paManifest(context, contentAddress, c2paActions)
         scanPostMetadataEdit(context, contentAddress, HashMap(), callback)
+    }
+
+    private fun editInPlace(context: Context, contentAddress: ContentAddress, edit: (ParcelFileDescriptor) -> Unit) {
+        val path = contentAddress.path
+        if (path != null && StorageUtils.isInVault(context, path)) {
+            // encrypted files can only be replaced as a whole
+            val editableFile = StorageUtils.createTempFile(context, contentAddress.uri, null)
+            try {
+                ParcelFileDescriptor.open(editableFile, ParcelFileDescriptor.MODE_READ_WRITE).use(edit)
+                overwrite(context, contentAddress, editableFile)
+            } finally {
+                editableFile.delete()
+            }
+            return
+        }
+
+        val pfd = StorageUtils.openOutputFileDescriptor(
+            context = context,
+            contentAddress = contentAddress,
+            // do not truncate with "t"
+            // "w" is enough on API 29+, but it will yield an empty file on API <29
+            // so "r" is necessary for backward compatibility
+            mode = "rw",
+        ) ?: throw FileDescriptorException("failed to open output file descriptor for $contentAddress")
+        pfd.use(edit)
+    }
+
+    private fun overwrite(context: Context, contentAddress: ContentAddress, editedFile: File) {
+        val path = contentAddress.path
+        if (path != null && StorageUtils.isInVault(context, path)) {
+            VaultFiles.write(File(path), StorageUtils.createTempFile(context)) { editedFile.copyTo(it) }
+        } else {
+            editedFile.copyTo(outputStream(context, contentAddress))
+        }
     }
 
     private fun outputStream(context: Context, contentAddress: ContentAddress): OutputStream {

@@ -5,6 +5,7 @@ import 'package:aves_model/aves_model.dart';
 import 'package:aves_utils/aves_utils.dart';
 import 'package:aves_video/aves_video.dart';
 import 'package:aves_video_mpv/aves_video_mpv.dart';
+import 'package:aves_video_mpv/src/background_player.dart';
 import 'package:aves_video_mpv/src/tracks.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -209,7 +210,7 @@ class MpvVideoController(
     // cf https://github.com/media-kit/media-kit/issues/1061
 
     await _applyLoop();
-    await _mkPlayer.open(Media(entry.uri), play: playing);
+    await _mkPlayer.openWithoutDiskCache(Media(entry.readableUri), play: playing);
     await _mkPlayer.setSubtitleTrack(SubtitleTrack.no());
     if (startMillis > 0) {
       await seekTo(startMillis);

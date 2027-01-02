@@ -12,6 +12,11 @@
         name="root"
         path="." />
 
+    <!-- encrypted, cf `MediaFileProvider` -->
+    <files-path
+        name="vault"
+        path="vault/" />
+
     <!-- embedded images & other media that are exported for viewing and sharing -->
     <cache-path
         name="embedded"

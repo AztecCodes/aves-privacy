@@ -17,7 +17,7 @@ mixin AlbumMixin on SourceBase {
   final Set<String> _directories = {};
   final Set<String> _newAlbums = {};
 
-  List<String> get rawAlbums => List.unmodifiable(_directories);
+  List<String> get rawAlbums => List.unmodifiable(_directories.whereNot(vaults.isHidden));
 
   Set<StoredAlbumFilter> getNewAlbumFilters(BuildContext context) => Set.unmodifiable(_newAlbums.map((v) => StoredAlbumFilter(v, getStoredAlbumDisplayName(context, v))));
 

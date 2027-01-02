@@ -101,8 +101,9 @@ class AlbumChipSetActionDelegate(final Iterable<FilterGridItem<AlbumBaseFilter>>
       case .createGroup:
         return true;
       case .createAlbum:
-      case .createVault:
         return !settings.isReadOnly && appMode.canCreateFilter && !isSelecting;
+      case .createVault:
+        return vaults.isRevealed && !settings.isReadOnly && appMode.canCreateFilter && !isSelecting;
       case .group:
         return isMain && isSelecting && !useTvLayout;
       case .delete:
@@ -272,10 +273,7 @@ class AlbumChipSetActionDelegate(final Iterable<FilterGridItem<AlbumBaseFilter>>
 
   Future<void> _deleteStoredAlbums(BuildContext context) async {
     final filters = _getSelectedStoredAlbumFilters(context);
-    final byBinUsage = groupBy<StoredAlbumFilter, bool>(filters, (filter) {
-      final details = vaults.getVault(filter.album);
-      return details?.useBin ?? settings.enableBin;
-    });
+    final byBinUsage = groupBy<StoredAlbumFilter, bool>(filters, (filter) => settings.enableBin && !filter.isVault);
     await Future.forEach(
       byBinUsage.entries,
       (kv) => _doDelete(
@@ -569,12 +567,6 @@ class AlbumChipSetActionDelegate(final Iterable<FilterGridItem<AlbumBaseFilter>>
       routeSettings: const RouteSettings(name: EditVaultDialog.routeName),
     );
     if (newDetails == null || oldDetails == newDetails) return;
-
-    if (oldDetails.useBin && !newDetails.useBin) {
-      final filter = StoredAlbumFilter(oldDetails.path, null);
-      final source = context.read<CollectionSource>();
-      await _deleteEntriesForever(context, source.trashedEntries.where(filter.test).toSet());
-    }
 
     final oldName = oldDetails.name;
     final newName = newDetails.name;

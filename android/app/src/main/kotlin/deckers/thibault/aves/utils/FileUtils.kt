@@ -2,6 +2,7 @@ package deckers.thibault.aves.utils
 
 import android.os.Build
 import deckers.thibault.aves.model.PartialTransferException
+import deckers.thibault.aves.storage.VaultFiles
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -28,11 +29,15 @@ object FileUtils {
         return size
     }
 
+    // size of the content, which is smaller than the file on storage for encrypted vault files
     fun getFileSize(path: String): Long {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val file = File(path)
+        return if (VaultFiles.isEncrypted(file)) {
+            VaultFiles.getSize(file)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Files.size(Paths.get(path))
         } else {
-            File(path).length()
+            file.length()
         }
     }
 

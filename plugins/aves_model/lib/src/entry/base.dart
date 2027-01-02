@@ -7,6 +7,9 @@ mixin AvesEntryBase {
 
   String get uri;
 
+  // URI for consumers reading the content by themselves
+  String get readableUri;
+
   int? get pageId;
 
   String get mimeType;

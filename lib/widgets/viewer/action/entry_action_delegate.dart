@@ -418,8 +418,7 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
   }
 
   Future<void> _delete(BuildContext context, AvesEntry targetEntry) async {
-    final vault = vaults.getVault(targetEntry.directory);
-    final enableBin = vault?.useBin ?? settings.enableBin;
+    final enableBin = settings.enableBin && vaults.getVault(targetEntry.directory) == null;
 
     if (enableBin && !targetEntry.trashed) {
       await _move(context, targetEntry, moveType: MoveType.toBin);

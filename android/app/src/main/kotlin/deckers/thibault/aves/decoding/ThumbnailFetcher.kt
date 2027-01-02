@@ -19,6 +19,7 @@ import deckers.thibault.aves.glide.MultiPageImage
 import deckers.thibault.aves.model.ContentAddress
 import deckers.thibault.aves.model.VideoThumbnailMethod
 import deckers.thibault.aves.storage.MediaStoreUriHelper
+import deckers.thibault.aves.storage.StorageUtils
 import deckers.thibault.aves.utils.ContextUtils.devicePixelRatio
 import deckers.thibault.aves.utils.LogUtils
 import deckers.thibault.aves.utils.MimeTypes
@@ -163,7 +164,10 @@ class ThumbnailFetcher internal constructor(
             .format(DecodeFormat.PREFER_ARGB_8888)
             .signature(ObjectKey("$dateModifiedMillis-$rotationDegrees-$isFlipped-$width-$pageId"))
             .override(width, height)
-        if (isVideo(mimeType)) {
+        if (StorageUtils.isInVault(context, uri)) {
+            // do not leave decrypted content on storage
+            options = options.diskCacheStrategy(DiskCacheStrategy.NONE)
+        } else if (isVideo(mimeType)) {
             options = options.diskCacheStrategy(DiskCacheStrategy.RESOURCE)
         }
 

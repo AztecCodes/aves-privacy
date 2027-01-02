@@ -1,6 +1,7 @@
 package deckers.thibault.aves.channel.calls
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -23,6 +24,7 @@ import deckers.thibault.aves.model.EntryFields
 import deckers.thibault.aves.model.FieldMap
 import deckers.thibault.aves.model.provider.ImageProvider
 import deckers.thibault.aves.model.provider.ImageProviderFactory.getProvider
+import deckers.thibault.aves.storage.MediaFileProvider
 import deckers.thibault.aves.storage.StorageUtils
 import deckers.thibault.aves.utils.LogUtils
 import deckers.thibault.aves.utils.MimeTypes
@@ -223,6 +225,12 @@ class EmbeddedDataHandler(private val context: Context) : MethodCallHandler {
         }
 
         MultiPage.getMotionPhotoVideoSizing(context, contentAddress, sizeBytes)?.let { [videoOffset, videoSize] ->
+            if (StorageUtils.isInVault(context, contentAddress.uri)) {
+                // the video is extracted when simply viewing the motion photo, so do not leave decrypted content on storage
+                val uri = MediaFileProvider.getEmbeddedUri(context, contentAddress.uri, videoOffset, videoSize, MimeTypes.MP4)
+                onEmbeddedUri(result, MimeTypes.MP4, uri)
+                return
+            }
             StorageUtils.openInputStream(context, contentAddress.uri)?.let { input ->
                 input.skip(videoOffset)
                 copyEmbeddedBytes(result, MimeTypes.MP4, displayName, input, videoSize)
@@ -343,6 +351,10 @@ class EmbeddedDataHandler(private val context: Context) : MethodCallHandler {
         } else {
             FileProvider.getUriForFile(context, authority, targetFile)
         }
+        onEmbeddedUri(result, mimeType, uri)
+    }
+
+    private fun onEmbeddedUri(result: MethodChannel.Result, mimeType: String, uri: Uri) {
         val resultFields: FieldMap = hashMapOf(
             EntryFields.URI to uri.toString(),
             EntryFields.MIME_TYPE to mimeType,

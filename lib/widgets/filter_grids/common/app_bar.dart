@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aves/app_mode.dart';
+import 'package:aves/model/filters/container/album_group.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/grouping/common.dart';
 import 'package:aves/model/query.dart';
@@ -8,6 +9,7 @@ import 'package:aves/model/selection.dart';
 import 'package:aves/model/settings/enums/accessibility_animations.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/collection_source.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/view/view.dart';
 import 'package:aves/widgets/aves_app.dart';
@@ -292,6 +294,12 @@ class _FilterGridAppBarState<T extends CollectionFilter, CSAD extends ChipSetAct
       final appMode = context.watch<ValueNotifier<AppMode>>().value;
       return InteractiveAppBarTitle(
         onTap: appMode.canNavigate ? _goToSearch : null,
+        onLongPress: T == AlbumBaseFilter
+            ? () {
+                Feedback.forLongPress(context);
+                vaults.toggleRevealed();
+              }
+            : null,
         child: SourceStateAwareAppBarTitle(
           title: Text(
             widget.title,

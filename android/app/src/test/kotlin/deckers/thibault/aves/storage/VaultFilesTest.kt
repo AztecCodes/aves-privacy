@@ -1,0 +1,134 @@
+package deckers.thibault.aves.storage
+
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
+import kotlin.random.Random
+
+@Timeout(20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class VaultFilesTest {
+    @TempDir
+    lateinit var dir: File
+
+    private val stored = HashMap<String, SecretKey>()
+
+    private val file get() = File(dir, "photo.jpg")
+    private val temp get() = File(dir, "temp")
+
+    @BeforeEach
+    fun setUp() {
+        VaultFiles.keys = object : VaultFiles.Keys {
+            override fun create(id: String): SecretKey = SecretKeySpec(Random.nextBytes(32), "AES").also { stored[id] = it }
+            override fun get(id: String) = stored[id]
+            override fun delete(id: String) {
+                stored.remove(id)
+            }
+        }
+    }
+
+    private fun write(bytes: ByteArray) = VaultFiles.write(file, temp) { it.write(bytes) }
+
+    private fun read() = VaultFiles.openInputStream(file).use { it.readBytes() }
+
+    @Test
+    fun roundTripAroundSegmentLimits() {
+        // the first segment is shorter, because of the headers
+        val first = (1 shl 16) - 84 - 40 - 16
+        val next = (1 shl 16) - 16
+        listOf(0, 1, first - 1, first, first + 1, first + next, first + next + 1, 300_000).forEach { size ->
+            val bytes = Random.nextBytes(size)
+            write(bytes)
+            assertArrayEquals(bytes, read(), "size=$size")
+            assertEquals(size.toLong(), VaultFiles.getSize(file))
+        }
+        assertEquals(1, stored.size, "keys of replaced content should be erased")
+        assertFalse(temp.exists())
+    }
+
+    @Test
+    fun contentIsNotReadableOnStorage() {
+        write(ByteArray(200_000) { 'S'.code.toByte() })
+        assertTrue(VaultFiles.isEncrypted(file))
+        assertFalse(file.readBytes().toString(Charsets.ISO_8859_1).contains("SSSSSSSS"))
+    }
+
+    @Test
+    fun randomAccess() {
+        val bytes = Random.nextBytes(300_000)
+        write(bytes)
+        VaultFiles.openChannel(file).use { channel ->
+            listOf(299_990, 0, 131_000, 65_530).forEach { offset ->
+                val buffer = ByteBuffer.allocate(10)
+                channel.position(offset.toLong())
+                while (buffer.hasRemaining() && channel.read(buffer) > 0) Unit
+                assertArrayEquals(bytes.copyOfRange(offset, offset + 10), buffer.array())
+            }
+        }
+        VaultFiles.openChannel(file).use { channel ->
+            channel.position(bytes.size.toLong())
+            assertEquals(-1, channel.read(ByteBuffer.allocate(10)), "end of file without reading the last segment first")
+        }
+    }
+
+    @Test
+    fun erasedKeyMakesContentUnreadable() {
+        write(Random.nextBytes(1000))
+        val leftover = file.readBytes()
+        VaultFiles.erase(file)
+        assertFalse(file.exists())
+        assertTrue(stored.isEmpty())
+
+        file.writeBytes(leftover)
+        assertThrows(IOException::class.java) { read() }
+    }
+
+    @Test
+    fun modifiedOrTruncatedContentIsRejected() {
+        write(Random.nextBytes(200_000))
+        val encrypted = file.readBytes()
+
+        listOf(30, 50, 100, 150_000).forEach { offset ->
+            file.writeBytes(encrypted.clone().also { it[offset] = (it[offset] + 1).toByte() })
+            assertThrows(Exception::class.java, { read() }, "modified at $offset")
+        }
+        listOf(encrypted.size - 1, 1 shl 16).forEach { size ->
+            file.writeBytes(encrypted.copyOf(size))
+            assertThrows(Exception::class.java, { read() }, "truncated to $size")
+        }
+    }
+
+    @Test
+    fun failedWriteKeepsPreviousContent() {
+        val bytes = Random.nextBytes(1000)
+        write(bytes)
+        assertThrows(IllegalStateException::class.java) {
+            VaultFiles.write(file, temp) {
+                it.write(1)
+                throw IllegalStateException()
+            }
+        }
+        assertArrayEquals(bytes, read())
+        assertEquals(1, stored.size)
+        assertFalse(temp.exists())
+    }
+
+    @Test
+    fun unencryptedFileIsReadAsIs() {
+        val bytes = Random.nextBytes(1000)
+        file.writeBytes(bytes)
+        assertFalse(VaultFiles.isEncrypted(file))
+        assertArrayEquals(bytes, read())
+        assertEquals(1000, VaultFiles.getSize(file))
+    }
+}

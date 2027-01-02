@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/collection_source.dart';
-import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/colors.dart';
 import 'package:aves/theme/icons.dart';
@@ -10,7 +9,6 @@ import 'package:aves/widgets/collection/entry_set_action_delegate.dart';
 import 'package:aves/widgets/common/action_mixins/permission_aware.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/dialogs/aves_confirmation_dialog.dart';
-import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/settings/common/tile_leading.dart';
 import 'package:aves/widgets/settings/common/tiles/sub_page.dart';
 import 'package:aves/widgets/settings/common/tiles/switch_list.dart';
@@ -169,14 +167,6 @@ class SettingsTilePrivacyEnableBin extends SettingsTile {
   static Future<bool> setBinUsage(BuildContext context, bool enabled) async {
     final l10n = context.l10n;
     if (!enabled) {
-      if (vaults.all.any((v) => v.useBin)) {
-        await showWarningDialog(
-          context: context,
-          message: l10n.vaultBinUsageDialogMessage,
-        );
-        return false;
-      }
-
       final source = context.read<CollectionSource>();
       final trashedEntries = source.trashedEntries;
       if (trashedEntries.isNotEmpty) {

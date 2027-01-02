@@ -338,7 +338,7 @@
 
         <!-- file provider to share files having a file:// URI -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".storage.MediaFileProvider"
             android:authorities="${applicationId}.file_provider"
             android:exported="false"
             android:grantUriPermissions="true">

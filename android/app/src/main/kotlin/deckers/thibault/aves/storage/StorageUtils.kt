@@ -15,6 +15,7 @@ import android.text.TextUtils
 import android.util.Log
 import androidx.core.text.isDigitsOnly
 import com.commonsware.cwac.document.DocumentFileCompat
+import deckers.thibault.aves.channel.calls.AppAdapterHandler
 import deckers.thibault.aves.model.ContentAddress
 import deckers.thibault.aves.model.ContentProviderCrash
 import deckers.thibault.aves.model.FileDescriptorException
@@ -53,7 +54,7 @@ object StorageUtils {
 
     private const val TREE_URI_ROOT = "${ContentResolver.SCHEME_CONTENT}://$EXTERNAL_STORAGE_PROVIDER_AUTHORITY/tree/"
 
-    private const val DATA_URI_BASE64_SEPARATOR = ";base64,"
+    const val DATA_URI_BASE64_SEPARATOR = ";base64,"
     private val UUID_PATTERN = Regex("[A-Fa-f\\d-]+")
     private val TREE_URI_PATH_PATTERN = Pattern.compile("(.*?):(.*)")
 
@@ -83,6 +84,8 @@ object StorageUtils {
     fun getVaultRoot(context: Context) = ensureTrailingSeparator(File(context.filesDir, "vault").path)
 
     fun isInVault(context: Context, anyPath: String) = anyPath.startsWith(getVaultRoot(context))
+
+    fun isInVault(context: Context, uri: Uri) = uri.isFileScheme && uri.path?.let { isInVault(context, it) } == true
 
     fun getAvesAppDirectories(context: Context): Set<String> {
         return hashSetOf<File>().apply {
@@ -649,14 +652,19 @@ object StorageUtils {
                 uri.userInfo != null -> return MediaStoreUriHelper.stripMediaUriUserInfo(uri)
             }
         }
-        return uri
+        return getReadableUri(context, uri)
+    }
+
+    // vault files are encrypted, so URI consumers need to go through the provider
+    fun getReadableUri(context: Context, uri: Uri): Uri {
+        return if (isInVault(context, uri)) AppAdapterHandler.getShareableUri(context, uri) ?: uri else uri
     }
 
     fun getSafeInputUri(context: Context, uri: Uri): Uri {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && MediaStoreUriHelper.isMediaStoreContentUri(uri)) {
             return MediaStoreUriHelper.sanitizeInputUri(context, uri)
         }
-        return uri
+        return getReadableUri(context, uri)
     }
 
     fun getSafeOutputUri(context: Context, contentAddress: ContentAddress): Uri {
@@ -670,7 +678,8 @@ object StorageUtils {
         val safeUri = getSafeInputUri(context, uri)
         return try {
             return if (uri.isFileScheme) {
-                FileInputStream(uri.path)
+                val path = uri.path!!
+                if (isInVault(context, path)) VaultFiles.openInputStream(File(path)) else FileInputStream(path)
             } else if (uri.isDataScheme) {
                 val uriString = uri.toString()
                 val index = uriString.indexOf(DATA_URI_BASE64_SEPARATOR)

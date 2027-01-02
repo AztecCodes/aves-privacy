@@ -60,7 +60,7 @@ object MultiPage {
     fun getHeicTracks(context: Context, uri: Uri): ArrayList<FieldMap> {
         val tracks = ArrayList<FieldMap>()
         val extractor = MediaExtractor()
-        extractor.setDataSource(context, uri, null)
+        extractor.setDataSource(context, StorageUtils.getReadableUri(context, uri), null)
         for (pageIndex in 0..<extractor.trackCount) {
             try {
                 val format = extractor.getTrackFormat(pageIndex)
@@ -375,7 +375,7 @@ object MultiPage {
         val extractor = MediaExtractor()
         var pfd: ParcelFileDescriptor? = null
         try {
-            pfd = context.contentResolver.openFileDescriptor(uri, "r")
+            pfd = context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, uri), "r")
             pfd?.fileDescriptor?.let { fd ->
                 extractor.setDataSource(fd, videoOffset, videoSize)
                 // video track may be after an audio track
@@ -444,7 +444,7 @@ object MultiPage {
 
     private fun getTiffPageInfo(context: Context, uri: Uri, page: Int): TiffBitmapFactory.Options? {
         try {
-            val fd = context.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+            val fd = context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, uri), "r")?.detachFd()
             if (fd == null) {
                 Log.w(LOG_TAG, "failed to get TIFF file descriptor for uri=$uri")
                 return null

@@ -7,16 +7,15 @@ import 'package:flutter/foundation.dart';
 @immutable
 class VaultDetails extends Equatable {
   final String name;
-  final bool autoLockScreenOff, useBin;
+  final bool autoLockScreenOff;
   final VaultLockType lockType;
 
   @override
-  List<Object?> get props => [name, autoLockScreenOff, useBin, lockType];
+  List<Object?> get props => [name, autoLockScreenOff, lockType];
 
   const new({
     required this.name,
     required this.autoLockScreenOff,
-    required this.useBin,
     required this.lockType,
   });
 
@@ -26,7 +25,6 @@ class VaultDetails extends Equatable {
     return VaultDetails(
       name: name ?? this.name,
       autoLockScreenOff: autoLockScreenOff,
-      useBin: useBin,
       lockType: lockType,
     );
   }
@@ -35,7 +33,6 @@ class VaultDetails extends Equatable {
     return VaultDetails(
       name: map['name'] as String,
       autoLockScreenOff: (map['autoLock'] as int? ?? 0) != 0,
-      useBin: (map['useBin'] as int? ?? 0) != 0,
       lockType: VaultLockType.values.safeByName(map['lockType'] as String) ?? .system,
     );
   }
@@ -43,7 +40,6 @@ class VaultDetails extends Equatable {
   Map<String, Object?> toMap() => {
     'name': name,
     'autoLock': autoLockScreenOff ? 1 : 0,
-    'useBin': useBin ? 1 : 0,
     'lockType': lockType.name,
   };
 

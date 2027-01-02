@@ -91,6 +91,7 @@ import deckers.thibault.aves.model.FieldMap
 import deckers.thibault.aves.model.Mp4ParseException
 import deckers.thibault.aves.storage.StorageUtils
 import deckers.thibault.aves.utils.ContextUtils.queryContentPropValue
+import deckers.thibault.aves.utils.FileUtils.getFileSize
 import deckers.thibault.aves.utils.HashAlgorithm
 import deckers.thibault.aves.utils.HashUtils
 import deckers.thibault.aves.utils.LogUtils
@@ -650,7 +651,7 @@ class MetadataFetchHandler(private val context: Context) : MethodCallHandler {
             val file = File(path)
             if (file.exists()) {
                 try {
-                    val fileSize = file.length()
+                    val fileSize = getFileSize(path)
                     if (fileSize > (sizeBytes ?: 0L)) {
                         sizeBytes = fileSize
                         metadataMap[EntryFields.SIZE_BYTES] = sizeBytes
@@ -1750,7 +1751,7 @@ class MetadataFetchHandler(private val context: Context) : MethodCallHandler {
 
         fun getImageDimensionsByTiffDecode(context: Context, contentAddress: ContentAddress): Size? {
             try {
-                context.contentResolver.openFileDescriptor(contentAddress.uri, "r")?.use { pfd ->
+                context.contentResolver.openFileDescriptor(StorageUtils.getReadableUri(context, contentAddress.uri), "r")?.use { pfd ->
                     val fd = pfd.detachFd()
                     val options = TiffFetcher.buildOptions().apply {
                         inJustDecodeBounds = true

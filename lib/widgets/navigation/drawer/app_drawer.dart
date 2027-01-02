@@ -8,6 +8,7 @@ import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/source/location/country.dart';
 import 'package:aves/model/source/location/place.dart';
 import 'package:aves/model/source/tag.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/icons.dart';
@@ -60,7 +61,7 @@ class const AppDrawer({
 
   static List<AlbumBaseFilter>? _getCustomAlbums(BuildContext context) {
     final source = context.read<CollectionSource>();
-    return settings.drawerAlbumBookmarks?.map((v) {
+    return settings.drawerAlbumBookmarks?.where((v) => v is! StoredAlbumFilter || !vaults.isHidden(v.album)).map((v) {
       if (v is StoredAlbumFilter) {
         final album = v.album;
         return StoredAlbumFilter(album, source.getStoredAlbumDisplayName(context, album));

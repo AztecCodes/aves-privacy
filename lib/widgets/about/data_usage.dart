@@ -1,4 +1,5 @@
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/ref/brand_colors.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/colors.dart';
@@ -61,8 +62,8 @@ class _AboutDataUsageState extends State<AboutDataUsage> with FeedbackMixin {
               final dataMap = {
                 DataUsageDonut.bin: data['trash'] ?? 0,
                 DataUsageDonut.database: data['database'] ?? 0,
-                DataUsageDonut.vaults: data['vaults'] ?? 0,
-                DataUsageDonut.misc: data['miscData'] ?? 0,
+                if (vaults.isRevealed) DataUsageDonut.vaults: data['vaults'] ?? 0,
+                DataUsageDonut.misc: (data['miscData'] ?? 0) + (vaults.isRevealed ? 0 : data['vaults'] ?? 0),
               };
               final flutter = data['flutter'] ?? 0;
               if (flutter > 0) {

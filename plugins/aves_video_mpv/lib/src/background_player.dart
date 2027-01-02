@@ -39,7 +39,7 @@ class BackgroundPlayer {
       }
     });
 
-    await player.open(Media(uri), play: false);
+    await player.openWithoutDiskCache(Media(uri), play: false);
 
     final timeoutMillis = mimeType.startsWith('image') ? _probeTimeoutImage : _probeTimeoutVideo;
     await Future.any([videoDecodedCompleter.future, Future.pause(Duration(milliseconds: timeoutMillis))]);
@@ -52,5 +52,17 @@ class BackgroundPlayer {
     }
 
     return player;
+  }
+}
+
+extension ExtraPlayer on Player {
+  // `media_kit` enables the disk cache by default,
+  // but decrypted content from vaults should not be written to storage
+  Future<void> openWithoutDiskCache(Media media, {required bool play}) async {
+    final _platform = platform;
+    if (_platform is NativePlayer) {
+      await _platform.setProperty('cache-on-disk', 'no');
+    }
+    await open(media, play: play);
   }
 }
