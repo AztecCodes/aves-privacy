@@ -9,6 +9,7 @@ import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/vaults/details.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/utils/android_file_utils.dart';
+import 'package:aves_model/aves_model.dart';
 import 'package:aves_screen_state/aves_screen_state.dart';
 import 'package:aves_utils/aves_utils.dart';
 import 'package:collection/collection.dart';
@@ -20,7 +21,7 @@ final Vaults vaults = Vaults._private();
 class Vaults {
   final Set<StreamSubscription> _subscriptions = {};
   Set<VaultDetails> _rows = {};
-  final Set<String> _unlockedDirPaths = {};
+  final Set<String> _unlockedDirPaths = {}, _unlockingDirPaths = {};
   bool _revealed = false;
 
   final AChangeNotifier contentChangeNotifier = .new();
@@ -70,7 +71,7 @@ class Vaults {
 
     await localMediaDb.removeVaults(details);
 
-    await Future.forEach(details, (v) => securityService.writeValue(v.passKey, null));
+    await Future.forEach(details, (v) => securityService.deleteVaultKey(v.name));
 
     _rows.removeAll(details);
     _vaultDirPaths = null;
@@ -80,31 +81,30 @@ class Vaults {
     _onLockStateChanged();
   }
 
-  Future<void> rename(String oldDirPath, String newDirPath) async {
+  // both vaults exist while their items are moved from one to the other,
+  // so that all items stay accessible if it gets interrupted
+  Future<bool> startRenaming(String oldDirPath, String newDirPath) async {
     final oldDetails = detailsForPath(oldDirPath);
-    if (oldDetails == null) return;
-
     final newName = VaultDetails.nameFromPath(newDirPath);
-    if (newName == null) return;
+    if (oldDetails == null || newName == null || isVault(newDirPath)) return false;
 
-    final newDetails = oldDetails.copyWith(name: newName);
-    await localMediaDb.updateVault(oldDetails.name, newDetails);
+    if (!await securityService.copyVaultKey(oldDetails.name, newName)) return false;
 
-    final pass = await securityService.readValue(oldDetails.passKey);
-    if (pass != null) {
-      await securityService.writeValue(newDetails.passKey, pass);
+    await create(oldDetails.copyWith(name: newName));
+    return true;
+  }
+
+  Future<void> finishRenaming(String oldDirPath, String newDirPath) async {
+    bool hasFiles(String dirPath) {
+      final directory = Directory(dirPath);
+      return directory.existsSync() && directory.listSync().isNotEmpty;
     }
 
-    _rows
-      ..remove(oldDetails)
-      ..add(newDetails);
-    _vaultDirPaths = null;
-    _unlockedDirPaths
-      ..remove(oldDirPath)
-      ..add(newDirPath);
-
-    _onContentChanged();
-    _onLockStateChanged();
+    if (!hasFiles(oldDirPath)) {
+      await remove({oldDirPath});
+    } else if (!hasFiles(newDirPath)) {
+      await remove({newDirPath});
+    }
   }
 
   // update details, except name
@@ -165,37 +165,47 @@ class Vaults {
     _revealed = !_revealed;
     if (!_revealed) {
       _unlockedDirPaths.clear();
+      _unlockingDirPaths.clear();
     }
     _onLockStateChanged();
   }
 
   void lock(Set<String> dirPaths) {
-    final unlocked = dirPaths.where((v) => isVault(v) && !isLocked(v)).toSet();
-    if (unlocked.isEmpty) return;
+    if (!dirPaths.any((v) => _unlockedDirPaths.contains(v) || _unlockingDirPaths.contains(v))) return;
 
-    _unlockedDirPaths.removeAll(unlocked);
+    _unlockedDirPaths.removeAll(dirPaths);
+    _unlockingDirPaths.removeAll(dirPaths);
     _onLockStateChanged();
   }
 
-  Future<void> unlock(BuildContext context, String dirPath) async {
-    if (!vaults.isVault(dirPath) || !vaults.isLocked(dirPath)) return;
+  // returns whether the vault is unlocked
+  Future<bool> unlock(BuildContext context, String dirPath, {required VaultLockType lockType, required String? pass}) async {
+    final vaultName = detailsForPath(dirPath)?.name;
+    if (vaultName == null) return false;
+    if (!isLocked(dirPath)) return true;
 
-    final vaultName = VaultDetails.nameFromPath(dirPath);
-    if (vaultName != null) {
-      await storageService.encryptVault(vaultName);
-    }
-
-    // recover untracked vault items
     final source = context.read<CollectionSource>();
-    final newEntries = await recoverUntrackedItems(source, dirPath);
-    if (newEntries.isNotEmpty) {
-      source.addEntries(newEntries);
-      await localMediaDb.insertEntries(newEntries);
-      unawaited(source.analyze(null, entries: newEntries));
-    }
+    _unlockingDirPaths.add(dirPath);
+    try {
+      if (!await securityService.unlockVault(vaultName, lockType, pass)) return false;
 
-    _unlockedDirPaths.add(dirPath);
-    _onLockStateChanged();
+      await storageService.encryptVault(vaultName);
+
+      // recover untracked vault items
+      final newEntries = await recoverUntrackedItems(source, dirPath);
+      if (newEntries.isNotEmpty) {
+        source.addEntries(newEntries);
+        await localMediaDb.insertEntries(newEntries);
+      }
+
+      // locking may have been requested meanwhile
+      if (!_unlockingDirPaths.contains(dirPath)) return false;
+      _unlockedDirPaths.add(dirPath);
+    } finally {
+      _unlockingDirPaths.remove(dirPath);
+      _onLockStateChanged();
+    }
+    return true;
   }
 
   Future<Set<AvesEntry>> recoverUntrackedItems(CollectionSource source, String dirPath) async {
@@ -250,6 +260,7 @@ class Vaults {
   }
 
   void _onLockStateChanged() {
+    securityService.lockAllVaultsExcept({..._unlockedDirPaths, ..._unlockingDirPaths}.map(VaultDetails.nameFromPath).nonNulls.toSet());
     windowService.secureScreen(needProtection);
     lockStateChangeNotifier.notify();
   }

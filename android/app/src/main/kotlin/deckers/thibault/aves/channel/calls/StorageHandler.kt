@@ -144,7 +144,7 @@ class StorageHandler(private val context: Context) : MethodCallHandler {
         result.success(untrackedPaths)
     }
 
-    // encrypts files which were added before vaults were encrypted
+    // encrypts files which were added before vaults were encrypted, or before vaults had a key
     private fun encryptVault(call: MethodCall, result: MethodChannel.Result) {
         val vault = call.argument<String>("vault")
         if (vault == null) {
@@ -153,10 +153,10 @@ class StorageHandler(private val context: Context) : MethodCallHandler {
         }
 
         val files = File(StorageUtils.getVaultRoot(context), vault).listFiles() ?: arrayOf()
-        files.filter { it.isFile && !VaultFiles.isEncrypted(it) }.forEach { file ->
+        files.filter { it.isFile && !VaultFiles.needsVaultKey(it) }.forEach { file ->
             try {
                 val lastModified = file.lastModified()
-                VaultFiles.write(file, StorageUtils.createTempFile(context)) { output -> file.inputStream().use { it.copyTo(output) } }
+                VaultFiles.write(file, StorageUtils.createTempFile(context)) { output -> VaultFiles.openInputStream(file).use { it.copyTo(output) } }
                 file.setLastModified(lastModified)
             } catch (ex: Exception) {
                 Log.w(LOG_TAG, "failed to encrypt file=$file", ex)

@@ -45,10 +45,11 @@ class _EditVaultDialogState extends State<EditVaultDialog> with FeedbackMixin, V
     super.initState();
     final details =
         initialDetails ??
-        VaultDetails(
+        const VaultDetails(
           name: '',
           autoLockScreenOff: true,
-          lockType: _lockTypeOptions.first,
+          // the system lock does not protect the key of the vault
+          lockType: .password,
         );
     _nameController.text = details.name;
     _autoLockScreenOff = details.autoLockScreenOff;
@@ -149,7 +150,12 @@ class _EditVaultDialogState extends State<EditVaultDialog> with FeedbackMixin, V
       autoLockScreenOff: _autoLockScreenOff,
       lockType: _lockType,
     );
-    if (!await setVaultPass(context, details)) return;
+    // the vault is renamed afterwards, if necessary
+    _isValidNotifier.value = false;
+    if (!await setVaultPass(context, initialDetails?.name ?? details.name, _lockType)) {
+      if (mounted) await _validate();
+      return;
+    }
 
     Navigator.maybeOf(context)?.pop<VaultDetails>(details);
   }

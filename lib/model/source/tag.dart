@@ -8,6 +8,7 @@ import 'package:aves/model/metadata/catalog.dart';
 import 'package:aves/model/source/analysis_controller.dart';
 import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/source/filter_summary.dart';
+import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/common/service_policy.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves_model/aves_model.dart';
@@ -67,6 +68,9 @@ mixin TagMixin on SourceBase {
             stopCheckCount = 0;
             if (controller.isStopping) return;
           }
+
+          // the vault may have been locked meanwhile, and missing metadata would be saved as if there were none
+          if (vaults.isLocked(entry.directory ?? '')) return;
 
           await entry.catalog(background: true, force: force, persistSourceFields: true);
           if (entry.isCatalogued) {

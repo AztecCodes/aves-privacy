@@ -84,6 +84,9 @@ class FakeAvesDb extends Fake implements LocalMediaDb {
   @override
   Future<void> addVaults(Set<VaultDetails> rows) => SynchronousFuture(null);
 
+  @override
+  Future<void> removeVaults(Set<VaultDetails> rows) => SynchronousFuture(null);
+
   // trash
 
   @override

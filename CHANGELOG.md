@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 - metadata removal for PNG, WebP, HEIC, AVIF and MP4
 - metadata removal applies to images and videos appended to JPEG (HDR gain map, motion photo)
 - Vaults: items are encrypted, with one key per file in the Android Keystore, erased on deletion
+- Vaults: the password, PIN or pattern is necessary to decrypt items, and cannot be recovered
 
 ### Changed
 

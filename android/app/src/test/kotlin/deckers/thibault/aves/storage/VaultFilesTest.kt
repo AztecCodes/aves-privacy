@@ -1,5 +1,7 @@
 package deckers.thibault.aves.storage
 
+import com.google.crypto.tink.subtle.AesGcmHkdfStreaming
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -10,8 +12,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
+import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 import kotlin.random.Random
@@ -35,7 +39,11 @@ class VaultFilesTest {
                 stored.remove(id)
             }
         }
+        VaultKeys.setPass(this, TestStore(), dir, "password", "secret")
     }
+
+    @AfterEach
+    fun tearDown() = VaultKeys.lockAllExcept(this, emptySet())
 
     private fun write(bytes: ByteArray) = VaultFiles.write(file, temp) { it.write(bytes) }
 
@@ -121,6 +129,47 @@ class VaultFilesTest {
         assertArrayEquals(bytes, read())
         assertEquals(1, stored.size)
         assertFalse(temp.exists())
+    }
+
+    @Test
+    fun lockedVaultIsNotReadable() {
+        val bytes = Random.nextBytes(1000)
+        write(bytes)
+        VaultKeys.keepUnlocked {
+            VaultKeys.lockAllExcept(this, emptySet())
+            assertArrayEquals(bytes, read(), "a running operation goes on")
+        }
+        assertThrows(FileNotFoundException::class.java) { read() }
+        assertThrows(FileNotFoundException::class.java) { write(Random.nextBytes(10)) }
+        assertEquals(1, stored.size)
+
+        // another key does not help
+        VaultKeys.setPass(this, TestStore(), dir, "password", "secret")
+        assertThrows(IOException::class.java) { read() }
+    }
+
+    @Test
+    fun fileFromBeforeVaultKeysIsReadAndConverted() {
+        val bytes = Random.nextBytes(100_000)
+        val dataKey = Random.nextBytes(32)
+        val magicAndId = "AVESVLT1".toByteArray() + ByteArray(16) { 0x0a }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, VaultFiles.keys.create("0a".repeat(16)))
+        cipher.updateAAD(magicAndId)
+        val header = magicAndId + cipher.iv + cipher.doFinal(dataKey)
+        file.outputStream().use { output ->
+            output.write(header)
+            AesGcmHkdfStreaming(dataKey, "HmacSha256", 32, 1 shl 16, header.size).newEncryptingStream(output, header).use { it.write(bytes) }
+        }
+
+        assertTrue(VaultFiles.isEncrypted(file))
+        assertFalse(VaultFiles.needsVaultKey(file))
+        assertArrayEquals(bytes, read())
+
+        VaultFiles.write(file, temp) { output -> VaultFiles.openInputStream(file).use { it.copyTo(output) } }
+        assertTrue(VaultFiles.needsVaultKey(file))
+        assertArrayEquals(bytes, read())
+        assertEquals(1, stored.size)
     }
 
     @Test

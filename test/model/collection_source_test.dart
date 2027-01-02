@@ -25,6 +25,7 @@ import '../common.dart';
 import '../fake/media_fetch_service.dart';
 import '../fake/media_store_service.dart';
 import '../fake/metadata_fetch_service.dart';
+import '../fake/security_service.dart';
 import '../fake/storage_service.dart';
 
 void main() {
@@ -94,16 +95,50 @@ void main() {
     vaults.toggleRevealed();
     expect(source.rawAlbums, [details.path]);
     expect(vaults.isLocked(details.path), false);
+    expect((securityService as FakeSecurityService).unlocked, {'secret'});
 
     vaults.toggleRevealed();
     expect(source.rawAlbums, isEmpty);
     expect(vaults.isLocked(details.path), true);
+    expect((securityService as FakeSecurityService).unlocked, isEmpty);
 
     expect(
       vaults.getReadableUri('file:///vault/secret/a%20b.mp4'),
       endsWith('.file_provider/vault/secret/a%20b.mp4'),
     );
     expect(vaults.getReadableUri('file:///other/c.mp4'), 'file:///other/c.mp4');
+  });
+
+  test('items of locked vaults are not analyzed', () async {
+    final source = await _initSource();
+    const details = VaultDetails(name: 'secret', autoLockScreenOff: true, lockType: .pin);
+    await vaults.create(details);
+    final entry = FakeMediaStoreService.newImage(details.path, 'image1');
+    (metadataFetchService as FakeMetadataFetchService).setUp(entry, CatalogMetadata(id: entry.id));
+    source.addEntries({entry});
+
+    vaults.lock({details.path});
+    await source.analyze(null, entries: {entry});
+    expect(entry.isCatalogued, false);
+
+    await vaults.remove({details.path});
+    await source.analyze(null, entries: {entry});
+    expect(entry.isCatalogued, true);
+  });
+
+  test('both vaults exist while renaming', () async {
+    await _initSource();
+    const details = VaultDetails(name: 'old', autoLockScreenOff: true, lockType: .pin);
+    await vaults.create(details);
+    final newPath = details.copyWith(name: 'new').path;
+
+    expect(await vaults.startRenaming(details.path, newPath), true);
+    expect(vaults.all.map((v) => v.name), {'old', 'new'});
+    expect(await vaults.startRenaming(details.path, newPath), false);
+
+    await vaults.finishRenaming(details.path, newPath);
+    expect(vaults.all.map((v) => v.name), {'new'});
+    expect((securityService as FakeSecurityService).unlocked, {'new'});
   });
 
   test('album/country/tag hidden on launch when their items are hidden by entry prop', () async {

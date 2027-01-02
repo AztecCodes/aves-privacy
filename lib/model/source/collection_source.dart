@@ -314,7 +314,7 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
     final pinned = settings.pinnedFilters.contains(oldFilter);
 
     if (vaults.isVault(sourceAlbum)) {
-      await vaults.rename(sourceAlbum, destinationAlbum);
+      await vaults.finishRenaming(sourceAlbum, destinationAlbum);
     }
 
     final existingCover = covers.of(oldFilter);
@@ -518,13 +518,16 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
 
   Future<void> analyze(AnalysisController? analysisController, {Set<AvesEntry>? entries}) async {
     // not only visible entries, as hidden and vault items may be analyzed
-    final todoEntries = entries ?? allEntries;
+    // but items of locked vaults cannot be read
+    final todoEntries = (entries ?? allEntries).whereNot((entry) => vaults.isLocked(entry.directory ?? '')).toSet();
     final defaultAnalysisController = AnalysisController();
     final _analysisController = analysisController ?? defaultAnalysisController;
     final force = _analysisController.force;
     if (!_analysisController.isStopping) {
       var startAnalysisService = false;
-      if (_analysisController.canStartService && settings.canUseAnalysisService) {
+      // vaults are always locked for the service
+      final hasVaultItems = entries != null && todoEntries.any((entry) => vaults.isVault(entry.directory ?? ''));
+      if (_analysisController.canStartService && settings.canUseAnalysisService && !hasVaultItems) {
         // cataloguing
         if (!startAnalysisService) {
           final opCount = (force ? todoEntries : todoEntries.where(TagMixin.catalogEntriesTest)).length;

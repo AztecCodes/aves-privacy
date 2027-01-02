@@ -468,7 +468,7 @@
   "groupPickerTitle": "Pick Group",
   "groupPickerUseThisGroupButton": "Use this group",
 
-  "newVaultWarningDialogMessage": "Items in vaults are encrypted, and only available to this app.\n\nIf you uninstall this app, clear this app data, or lose this device, you will lose all these items. They are not part of backups.\n\nItems deleted from vaults do not go to the recycle bin.",
+  "newVaultWarningDialogMessage": "Items in vaults are encrypted, and only available to this app.\n\nIf you forget the password, PIN or pattern of a vault, nobody can recover its items.\n\nIf you uninstall this app, clear this app data, or lose this device, you will lose all these items. They are not part of backups.\n\nItems deleted from vaults do not go to the recycle bin.",
   "newVaultDialogTitle": "New Vault",
   "configureVaultDialogTitle": "Configure Vault",
   "vaultDialogLockModeWhenScreenOff": "Lock when screen turns off",

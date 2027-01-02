@@ -14,6 +14,7 @@ import deckers.thibault.aves.model.provider.ImageProviderFactory.getProvider
 import deckers.thibault.aves.model.provider.MediaStoreImageProvider
 import deckers.thibault.aves.storage.StorageUtils
 import deckers.thibault.aves.storage.StorageUtils.ensureTrailingSeparator
+import deckers.thibault.aves.storage.VaultKeys
 import deckers.thibault.aves.utils.LogUtils
 import kotlinx.coroutines.launch
 
@@ -39,9 +40,9 @@ class ImageOpStreamHandler(private val context: Context, private val arguments: 
     override fun onCall(args: Any?) {
         when (op) {
             "delete" -> ioScope.launch { safe(::delete) }
-            "convert" -> ioScope.launch { safeSuspend(::convert) }
-            "move" -> ioScope.launch { safeSuspend(::move) }
-            "rename" -> ioScope.launch { safeSuspend(::rename) }
+            "convert" -> ioScope.launch { VaultKeys.keepUnlocked { safeSuspend(::convert) } }
+            "move" -> ioScope.launch { VaultKeys.keepUnlocked { safeSuspend(::move) } }
+            "rename" -> ioScope.launch { VaultKeys.keepUnlocked { safeSuspend(::rename) } }
             else -> endOfStream()
         }
     }

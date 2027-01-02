@@ -515,6 +515,11 @@ class AlbumChipSetActionDelegate(final Iterable<FilterGridItem<AlbumBaseFilter>>
       if (!await checkStoragePermissionForAlbums(context, {destinationAlbumParent})) return;
     }
 
+    if (vaults.isVault(album) && !await vaults.startRenaming(album, destinationAlbum)) {
+      showFeedback(context, FeedbackType.warn, l10n.genericFailureFeedback);
+      return;
+    }
+
     source.pauseMonitoring();
     final opId = mediaEditService.newOpId;
     await showOpReport<MoveOpEvent>(
@@ -572,9 +577,6 @@ class AlbumChipSetActionDelegate(final Iterable<FilterGridItem<AlbumBaseFilter>>
     final newName = newDetails.name;
     if (oldName != newName) {
       await vaults.update(newDetails.copyWith(name: oldName));
-      // wipe the old pass, if any, so that it does not overwrite the new pass
-      // when renaming the vault afterwards
-      await securityService.writeValue(oldDetails.passKey, null);
       await _doRenameStoredAlbum(context, filter, newName);
     } else {
       await vaults.update(newDetails);

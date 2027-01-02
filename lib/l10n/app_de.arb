@@ -635,7 +635,7 @@
     "passwordDialogEnter": "Passwort eingeben",
     "passwordDialogConfirm": "Passwort bestätigen",
     "authenticateToConfigureVault": "Authentifizierung zum Konfigurieren des Tresors",
-    "newVaultWarningDialogMessage": "Elemente in Tresoren sind verschlüsselt und nur für diese App verfügbar.\n\nWenn Sie diese App deinstallieren, die Daten dieser App löschen oder dieses Gerät verlieren, gehen alle diese Elemente verloren. Sie sind nicht Teil von Backups.\n\nAus Tresoren gelöschte Elemente landen nicht im Papierkorb.",
+    "newVaultWarningDialogMessage": "Elemente in Tresoren sind verschlüsselt und nur für diese App verfügbar.\n\nWenn Sie das Passwort, die PIN oder das Muster eines Tresors vergessen, kann niemand seine Elemente wiederherstellen.\n\nWenn Sie diese App deinstallieren, die Daten dieser App löschen oder dieses Gerät verlieren, gehen alle diese Elemente verloren. Sie sind nicht Teil von Backups.\n\nAus Tresoren gelöschte Elemente landen nicht im Papierkorb.",
     "newVaultDialogTitle": "Neuer Tresor",
     "configureVaultDialogTitle": "Tresor konfigurieren",
     "vaultDialogLockModeWhenScreenOff": "Sperren beim Ausschalten des Bildschirms",

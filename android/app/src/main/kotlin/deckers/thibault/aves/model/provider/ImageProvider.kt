@@ -60,6 +60,7 @@ import deckers.thibault.aves.storage.MediaStoreUriHelper
 import deckers.thibault.aves.storage.PermissionManager
 import deckers.thibault.aves.storage.StorageUtils
 import deckers.thibault.aves.storage.VaultFiles
+import deckers.thibault.aves.storage.VaultKeys
 import deckers.thibault.aves.storage.StorageUtils.ensureTrailingSeparator
 import deckers.thibault.aves.storage.StorageUtils.getVolumePath
 import deckers.thibault.aves.storage.apis.MediaStorePermissions
@@ -506,10 +507,11 @@ abstract class ImageProvider {
             }
         }
 
-        // files entering, leaving, or copied within vaults need to be encrypted or decrypted
+        // files entering, leaving, or copied within vaults need to be encrypted or decrypted,
+        // as well as files going to a vault with another key
         val fromVault = sourcePath != null && StorageUtils.isInVault(context, sourcePath)
         val toVault = StorageUtils.isInVault(context, targetDirPath)
-        if (fromVault != toVault || (toVault && copy)) {
+        if (fromVault != toVault || (toVault && (copy || !VaultKeys.isSame(sourceFile!!.parentFile!!.name, targetFile.parentFile!!.name)))) {
             moveApi = null
         }
 

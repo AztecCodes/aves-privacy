@@ -1,6 +1,5 @@
 import 'package:aves/model/filters/covered/stored_album.dart';
 import 'package:aves/model/filters/filters.dart';
-import 'package:aves/model/vaults/details.dart';
 import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/widgets/common/action_mixins/feedback.dart';
@@ -9,6 +8,7 @@ import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/filter_editors/password_dialog.dart';
 import 'package:aves/widgets/dialogs/filter_editors/pattern_dialog.dart';
 import 'package:aves/widgets/dialogs/filter_editors/pin_dialog.dart';
+import 'package:aves_model/aves_model.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,53 +20,42 @@ mixin VaultAwareMixin on FeedbackMixin {
     final details = vaults.detailsForPath(dirPath);
     if (details == null) return false;
 
-    bool? confirmed;
-    switch (details.lockType) {
-      case .system:
-        try {
-          confirmed = await LocalAuthentication().authenticate(
-            localizedReason: context.l10n.authenticateToUnlockVault,
-          );
-        } on PlatformException catch (e, stack) {
-          if (!{'auth_in_progress', 'NotAvailable'}.contains(e.code)) {
-            // `auth_in_progress`: `Authentication in progress`
-            // `NotAvailable`: `Required security features not enabled`
-            await reportService.recordError(e, stack);
-          }
-        }
-      case .pattern:
-        final pattern = await showAvesDialog<String>(
-          context: context,
-          builder: (context) => const PatternDialog(needConfirmation: false),
-          routeSettings: const RouteSettings(name: PatternDialog.routeName),
+    final lockType = await securityService.getVaultLockType(details.name) ?? details.lockType;
+    String? pass;
+    if (lockType == .system) {
+      try {
+        final confirmed = await LocalAuthentication().authenticate(
+          localizedReason: context.l10n.authenticateToUnlockVault,
         );
-        if (pattern != null) {
-          confirmed = pattern == await securityService.readValue(details.passKey);
+        if (!confirmed) return false;
+      } on PlatformException catch (e, stack) {
+        if (!{'auth_in_progress', 'NotAvailable'}.contains(e.code)) {
+          // `auth_in_progress`: `Authentication in progress`
+          // `NotAvailable`: `Required security features not enabled`
+          await reportService.recordError(e, stack);
         }
-      case .pin:
-        final pin = await showAvesDialog<String>(
-          context: context,
-          builder: (context) => const PinDialog(needConfirmation: false),
-          routeSettings: const RouteSettings(name: PinDialog.routeName),
-        );
-        if (pin != null) {
-          confirmed = pin == await securityService.readValue(details.passKey);
-        }
-      case .password:
-        final password = await showAvesDialog<String>(
-          context: context,
-          builder: (context) => const PasswordDialog(needConfirmation: false),
-          routeSettings: const RouteSettings(name: PasswordDialog.routeName),
-        );
-        if (password != null) {
-          confirmed = password == await securityService.readValue(details.passKey);
-        }
+        return false;
+      }
+    } else {
+      pass = await _askPass(context, lockType, needConfirmation: false);
+      if (pass == null) return false;
     }
 
-    if (confirmed == null || !confirmed) return false;
+    return await vaults.unlock(context, dirPath, lockType: lockType, pass: pass);
+  }
 
-    await vaults.unlock(context, dirPath);
-    return true;
+  Future<String?> _askPass(BuildContext context, VaultLockType lockType, {required bool needConfirmation}) async {
+    final (dialog, routeName) = switch (lockType) {
+      .system => throw ArgumentError.value(lockType),
+      .pattern => (PatternDialog(needConfirmation: needConfirmation), PatternDialog.routeName),
+      .pin => (PinDialog(needConfirmation: needConfirmation), PinDialog.routeName),
+      .password => (PasswordDialog(needConfirmation: needConfirmation), PasswordDialog.routeName),
+    };
+    return await showAvesDialog<String>(
+      context: context,
+      builder: (context) => dialog,
+      routeSettings: RouteSettings(name: routeName),
+    );
   }
 
   Future<bool> unlockAlbum(BuildContext context, String dirPath) async {
@@ -93,49 +82,35 @@ mixin VaultAwareMixin on FeedbackMixin {
 
   void lockFilters(Set<CollectionFilter> filters) => vaults.lock(filters.whereType<StoredAlbumFilter>().map((v) => v.album).toSet());
 
-  Future<bool> setVaultPass(BuildContext context, VaultDetails details) async {
-    switch (details.lockType) {
-      case .system:
-        final l10n = context.l10n;
-        try {
-          return await LocalAuthentication().authenticate(
-            localizedReason: l10n.authenticateToConfigureVault,
-          );
-        } on PlatformException catch (e, stack) {
-          await showWarningDialog(
-            context: context,
-            message: e.message ?? l10n.genericFailureFeedback,
-          );
-          await reportService.recordError(e, stack);
-        }
-      case .pattern:
-        final pattern = await showAvesDialog<String>(
-          context: context,
-          builder: (context) => const PatternDialog(needConfirmation: true),
-          routeSettings: const RouteSettings(name: PatternDialog.routeName),
+  Future<bool> setVaultPass(BuildContext context, String vaultName, VaultLockType lockType) async {
+    final l10n = context.l10n;
+    String? pass;
+    if (lockType == .system) {
+      try {
+        final confirmed = await LocalAuthentication().authenticate(
+          localizedReason: l10n.authenticateToConfigureVault,
         );
-        if (pattern != null) {
-          return await securityService.writeValue(details.passKey, pattern);
-        }
-      case .pin:
-        final pin = await showAvesDialog<String>(
+        if (!confirmed) return false;
+      } on PlatformException catch (e, stack) {
+        await showWarningDialog(
           context: context,
-          builder: (context) => const PinDialog(needConfirmation: true),
-          routeSettings: const RouteSettings(name: PinDialog.routeName),
+          message: e.message ?? l10n.genericFailureFeedback,
         );
-        if (pin != null) {
-          return await securityService.writeValue(details.passKey, pin);
-        }
-      case .password:
-        final password = await showAvesDialog<String>(
-          context: context,
-          builder: (context) => const PasswordDialog(needConfirmation: true),
-          routeSettings: const RouteSettings(name: PasswordDialog.routeName),
-        );
-        if (password != null) {
-          return await securityService.writeValue(details.passKey, password);
-        }
+        await reportService.recordError(e, stack);
+        return false;
+      }
+    } else {
+      pass = await _askPass(context, lockType, needConfirmation: true);
+      if (pass == null) return false;
     }
-    return false;
+
+    final success = await securityService.setVaultPass(vaultName, lockType, pass);
+    if (!success) {
+      await showWarningDialog(
+        context: context,
+        message: l10n.genericFailureFeedback,
+      );
+    }
+    return success;
   }
 }

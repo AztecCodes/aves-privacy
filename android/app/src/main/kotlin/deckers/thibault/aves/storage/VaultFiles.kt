@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import com.google.crypto.tink.subtle.AesGcmHkdfStreaming
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -19,8 +20,10 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
+import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Encrypted vault files. Each file has its own key in the Android Keystore,
@@ -28,9 +31,15 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * The Keystore is too slow for bulk data, so its key only wraps a data key, stored in the file header:
  * magic (8) | Keystore key ID (16) | IV (12) | wrapped data key (32 + 16) | Tink stream (AES-256-GCM segments)
+ *
+ * The content key is derived from both the data key and the key of the vault (cf `VaultKeys`),
+ * so that files are only readable while their vault is unlocked.
  */
 object VaultFiles {
-    private val MAGIC = "AVESVLT1".toByteArray()
+    private val MAGIC = "AVESVLT2".toByteArray()
+
+    // files from before vaults had a key, with the data key as content key
+    private val MAGIC_WITHOUT_VAULT_KEY = "AVESVLT1".toByteArray()
     private const val KEY_ID_SIZE = 16
     private const val IV_SIZE = 12
     private const val TAG_SIZE = 16
@@ -50,8 +59,14 @@ object VaultFiles {
 
     fun isEncrypted(file: File) = readHeader(file) != null
 
+    fun needsVaultKey(file: File) = readHeader(file)?.let(::needsVaultKey) == true
+
+    private fun needsVaultKey(header: ByteArray) = header.copyOf(MAGIC.size).contentEquals(MAGIC)
+
     // also reads files which were added to a vault before they were encrypted
-    fun openChannel(file: File): SeekableByteChannel {
+    fun openChannel(file: File) = openChannel(file) { getVaultKey(file) }
+
+    private fun openChannel(file: File, getVaultKey: () -> ByteArray): SeekableByteChannel {
         val header = readHeader(file) ?: return FileInputStream(file).channel
 
         val key = keys.get(getKeyId(header)) ?: throw IOException("missing key for file=$file")
@@ -62,7 +77,8 @@ object VaultFiles {
 
         val channel = FileInputStream(file).channel
         return try {
-            DecryptingChannel(streaming(dataKey).newSeekableDecryptingChannel(channel, header))
+            val contentKey = if (needsVaultKey(header)) getContentKey(getVaultKey(), dataKey) else dataKey
+            DecryptingChannel(streaming(contentKey).newSeekableDecryptingChannel(channel, header))
         } catch (ex: Exception) {
             channel.close()
             throw ex
@@ -76,6 +92,7 @@ object VaultFiles {
     // creates or replaces `file`, which is left as it was in case of failure
     // `tempFile` must be on the same volume, and it only ever holds encrypted content
     fun write(file: File, tempFile: File, write: (OutputStream) -> Unit) {
+        val vaultKey = getVaultKey(file)
         val replacedKeyId = readHeader(file)?.let(::getKeyId)
 
         val keyIdBytes = ByteArray(KEY_ID_SIZE).also { SecureRandom().nextBytes(it) }
@@ -91,13 +108,13 @@ object VaultFiles {
             val written = MessageDigest.getInstance("SHA-256")
             FileOutputStream(tempFile).use { output ->
                 output.write(header)
-                DigestOutputStream(streaming(dataKey).newEncryptingStream(output, header), written).use(write)
+                DigestOutputStream(streaming(getContentKey(vaultKey, dataKey)).newEncryptingStream(output, header), written).use(write)
             }
             RandomAccessFile(tempFile, "rw").use { it.fd.sync() }
 
             // the original may be deleted next, so make sure that the content can be read back
             val read = MessageDigest.getInstance("SHA-256")
-            openInputStream(tempFile).use { input ->
+            Channels.newInputStream(openChannel(tempFile) { vaultKey }).use { input ->
                 val buffer = ByteArray(SEGMENT_SIZE)
                 while (true) {
                     val count = input.read(buffer)
@@ -122,7 +139,12 @@ object VaultFiles {
         if (file.exists() && !file.delete()) throw IOException("failed to delete file=$file")
     }
 
-    private fun streaming(dataKey: ByteArray) = AesGcmHkdfStreaming(dataKey, "HmacSha256", DATA_KEY_SIZE, SEGMENT_SIZE, HEADER_SIZE)
+    private fun getVaultKey(file: File) = VaultKeys.get(file.parentFile!!.name) ?: throw FileNotFoundException("vault is locked for file=$file")
+
+    private fun getContentKey(vaultKey: ByteArray, dataKey: ByteArray): ByteArray =
+        Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(vaultKey, "HmacSHA256")) }.doFinal(dataKey)
+
+    private fun streaming(contentKey: ByteArray) = AesGcmHkdfStreaming(contentKey, "HmacSha256", DATA_KEY_SIZE, SEGMENT_SIZE, HEADER_SIZE)
 
     private fun getKeyId(header: ByteArray) = toHex(header.copyOfRange(MAGIC.size, ID_END))
 
@@ -133,7 +155,7 @@ object VaultFiles {
         if (!file.isFile || file.length() < HEADER_SIZE) return null
         val header = ByteArray(HEADER_SIZE)
         RandomAccessFile(file, "r").use { it.readFully(header) }
-        return header.takeIf { it.copyOf(MAGIC.size).contentEquals(MAGIC) }
+        return header.takeIf { needsVaultKey(it) || it.copyOf(MAGIC.size).contentEquals(MAGIC_WITHOUT_VAULT_KEY) }
     }
 
     // Tink may return 0 instead of -1 when reading from the end, and callers would loop forever
